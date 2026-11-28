@@ -19,7 +19,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - Host names via reverse DNS next to addresses (on a UniFi network this also names local devices)
 - Device history: search a MAC address to see which IP addresses the device used and when
 - Alerts (detection only, nothing is blocked):
-  - threat intelligence: traffic with addresses on abuse.ch Feodo Tracker, abuse.ch ThreatFox, Spamhaus DROP and Emerging Threats compromised-IP lists (refreshed every 6 hours into `/var/lib/netflow-server/intel`)
+  - threat intelligence: traffic with addresses on abuse.ch Feodo Tracker, Spamhaus DROP and Emerging Threats compromised-IP lists (refreshed every 6 hours into `/var/lib/netflow-server/intel`)
   - port scans and host scans from devices on your network
   - beaconing: very regular small connections to one internet address
   - first seen: new device (MAC), first traffic to a new country or network (after a 7-day learning period)

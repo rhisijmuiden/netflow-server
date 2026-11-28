@@ -35,8 +35,6 @@ type Feed struct {
 var Feeds = []Feed{
 	{ID: "feodo", Name: "abuse.ch Feodo Tracker", URL: "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
 		Severity: "critical", About: "Botnet command-and-control servers (Emotet, QakBot, ...)", parse: parseLines},
-	{ID: "threatfox", Name: "abuse.ch ThreatFox", URL: "https://threatfox.abuse.ch/export/csv/ip-port/recent/",
-		Severity: "critical", About: "Malware infrastructure reported in the last days", parse: parseThreatFox},
 	{ID: "spamhaus-drop", Name: "Spamhaus DROP (IPv4)", URL: "https://www.spamhaus.org/drop/drop_v4.json",
 		Severity: "warning", About: "Hijacked and criminal netblocks", parse: parseSpamhaus},
 	{ID: "spamhaus-drop6", Name: "Spamhaus DROP (IPv6)", URL: "https://www.spamhaus.org/drop/drop_v6.json",
@@ -265,30 +263,6 @@ func parseLines(r io.Reader) ([]netip.Prefix, error) {
 			continue
 		}
 		if p, ok := parseAddr(fields[0]); ok {
-			out = append(out, p)
-		}
-	}
-	return out, sc.Err()
-}
-
-// parseThreatFox reads the ThreatFox CSV: the 3rd column is "ip:port".
-func parseThreatFox(r io.Reader) ([]netip.Prefix, error) {
-	var out []netip.Prefix
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
-		cols := strings.Split(line, ",")
-		if len(cols) < 3 {
-			continue
-		}
-		v := strings.Trim(strings.TrimSpace(cols[2]), `"`)
-		if ap, err := netip.ParseAddrPort(v); err == nil {
-			out = append(out, netip.PrefixFrom(ap.Addr(), ap.Addr().BitLen()))
-		} else if p, ok := parseAddr(v); ok {
 			out = append(out, p)
 		}
 	}

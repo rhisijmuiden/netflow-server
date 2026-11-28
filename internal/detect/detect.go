@@ -375,6 +375,10 @@ func (e *Engine) scans(ctx context.Context, from, to time.Time) ([]store.Alert, 
 
 // ---- beaconing ----
 
+// maxBeaconPeers: a source with more regular partners than this is treated
+// as a peer-to-peer app, not as malware.
+const maxBeaconPeers = 4
+
 // Regularity describes the gaps between connection starts.
 type Regularity struct {
 	N      int     // number of gaps
@@ -428,8 +432,12 @@ func (e *Engine) beacons(ctx context.Context, from, to time.Time) ([]store.Alert
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
-	var out []store.Alert
+	type hit struct {
+		c store.Series
+		r Regularity
+	}
+	var hits []hit
+	perSrc := map[string]int{}
 	for _, c := range cands {
 		if geo.IsPrivate(c.Dst) {
 			continue
@@ -437,6 +445,18 @@ func (e *Engine) beacons(ctx context.Context, from, to time.Time) ([]store.Alert
 		r := Measure(c.Starts)
 		if r.N < 10 || r.CV > e.set.BeaconMaxCV ||
 			r.Mean < e.set.BeaconMinPeriod.Seconds() || r.Mean > e.set.BeaconMaxPeriod.Seconds() {
+			continue
+		}
+		hits = append(hits, hit{c, r})
+		perSrc[fmt.Sprintf("%s/%d", c.Src, c.Proto)]++
+	}
+	now := time.Now()
+	var out []store.Alert
+	for _, h := range hits {
+		c, r := h.c, h.r
+		// Peer-to-peer apps (BitTorrent, games, calls) keep many peers alive
+		// with regular pings. Malware talks to one or a few servers.
+		if perSrc[fmt.Sprintf("%s/%d", c.Src, c.Proto)] > maxBeaconPeers {
 			continue
 		}
 		key := fmt.Sprintf("beacon:%s>%s:%d", c.Src, c.Dst, c.Port)

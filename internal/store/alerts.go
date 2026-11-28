@@ -355,20 +355,26 @@ type ScanHit struct {
 	SrcMAC   uint64
 }
 
-// PortScans: one source to one destination on at least minPorts ports.
+// PortScans: one source to one destination on at least minPorts ports
+// below 10000 with small flows. Peer-to-peer apps talk to random high ports
+// and are left out that way.
 func (s *Store) PortScans(ctx context.Context, from, to time.Time, minPorts int) ([]ScanHit, error) {
 	return s.scanQuery(ctx, fmt.Sprintf(`
-		SELECT src_addr, dst_addr, toUInt16(0), uniqExact(dst_port) AS n, count(), max(src_mac)
+		SELECT src_addr, dst_addr, toUInt16(0), uniqExactIf(dst_port, dst_port < 10000) AS n, count(), max(src_mac)
 		FROM %s.flows WHERE received >= ? AND received < ? AND proto IN (6, 17)
-		GROUP BY src_addr, dst_addr HAVING n >= %d ORDER BY n DESC LIMIT 200`, s.db, minPorts), from, to)
+		GROUP BY src_addr, dst_addr HAVING n >= %d AND avg(packets) <= 4 ORDER BY n DESC LIMIT 200`, s.db, minPorts), from, to)
 }
 
-// HostScans: one source to at least minHosts destinations on the same port.
+// scanPorts are services worms and attackers sweep networks for.
+const scanPorts = "21, 22, 23, 25, 80, 135, 139, 443, 445, 1433, 1883, 2375, 3306, 3389, 5432, 5900, 6379, 8080, 8443, 9200, 27017"
+
+// HostScans: one source to at least minHosts destinations on one service
+// port, with small flows (probes rather than real sessions).
 func (s *Store) HostScans(ctx context.Context, from, to time.Time, minHosts int) ([]ScanHit, error) {
 	return s.scanQuery(ctx, fmt.Sprintf(`
 		SELECT src_addr, toIPv6('::'), dst_port, uniqExact(dst_addr) AS n, count(), max(src_mac)
-		FROM %s.flows WHERE received >= ? AND received < ? AND proto IN (6, 17)
-		GROUP BY src_addr, dst_port HAVING n >= %d ORDER BY n DESC LIMIT 200`, s.db, minHosts), from, to)
+		FROM %s.flows WHERE received >= ? AND received < ? AND proto IN (6, 17) AND dst_port IN (%s)
+		GROUP BY src_addr, dst_port HAVING n >= %d AND avg(packets) <= 4 ORDER BY n DESC LIMIT 200`, s.db, scanPorts, minHosts), from, to)
 }
 
 func (s *Store) scanQuery(ctx context.Context, q string, from, to time.Time) ([]ScanHit, error) {
@@ -405,12 +411,20 @@ func (s *Store) BeaconCandidates(ctx context.Context, from, to time.Time, minFlo
 	for i, p := range skipPorts {
 		skip[i] = fmt.Sprint(p)
 	}
+	// A long TCP connection is exported again every minute or so; count
+	// each TCP connection (source port) once, by its first start.
 	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
 		SELECT src_addr, dst_addr, proto, dst_port,
-		       arraySort(groupArray(toUnixTimestamp64Milli(flow_start))) AS starts,
-		       avg(bytes * sampling_rate) AS avgb
-		FROM %s.flows
-		WHERE received >= ? AND received < ? AND src_mac != 0 AND dst_port NOT IN (%s)
+		       arraySort(groupArray(toUnixTimestamp64Milli(st))) AS starts,
+		       avg(b) AS avgb
+		FROM (
+			SELECT src_addr, dst_addr, proto, dst_port,
+			       if(proto = 6, toInt64(src_port), toUnixTimestamp64Milli(flow_start)) AS conn,
+			       min(flow_start) AS st, sum(bytes * sampling_rate) AS b
+			FROM %s.flows
+			WHERE received >= ? AND received < ? AND src_mac != 0 AND dst_port NOT IN (%s)
+			GROUP BY src_addr, dst_addr, proto, dst_port, conn
+		)
 		GROUP BY src_addr, dst_addr, proto, dst_port
 		HAVING count() BETWEEN %d AND %d AND avgb <= %f
 		LIMIT 20000`, s.db, strings.Join(skip, ","), minFlows, maxFlows, maxAvgBytes), from, to)
