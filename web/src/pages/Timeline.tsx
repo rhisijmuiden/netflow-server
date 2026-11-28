@@ -62,7 +62,7 @@ export function TimelinePage() {
     const needle = q.toLowerCase()
     const peer = e.contact?.peer ?? `${e.alert?.src} ${e.alert?.dst}`
     const g = e.contact ? geo[e.contact.peer] : undefined
-    const hay = [peer, g?.host, g?.org, g?.country, g?.country && countryName(g.country, lng), e.alert?.title,
+    const hay = [peer, g?.domain, g?.host, g?.org, g?.country, g?.country && countryName(g.country, lng), e.alert?.title,
       e.contact && serviceName(e.contact.proto, e.contact.port)].join(' ').toLowerCase()
     return hay.includes(needle)
   })

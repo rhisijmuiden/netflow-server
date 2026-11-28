@@ -16,6 +16,10 @@ type AddrInfo struct {
 	Host string `json:"host,omitempty"`
 	// MAC is the device's MAC address, when UniFi knows it.
 	MAC string `json:"mac,omitempty"`
+	// Domain is the name a device on your network looked this address up
+	// as (DNS log); for internet addresses it is shown instead of the
+	// reverse-DNS name, which is often a generic cloud host name.
+	Domain string `json:"domain,omitempty"`
 }
 
 // GeoMap maps an address (as shown in the UI) to its country, ASN and name.
@@ -44,6 +48,16 @@ func (s *Server) geoFor(addrs ...string) GeoMap {
 		v := m[k]
 		v.Host = name
 		m[k] = v
+	}
+	for _, ip := range ips {
+		if n, ok := s.dns.Name(ip); ok {
+			k := ip.String()
+			v := m[k]
+			if !v.Private {
+				v.Domain = n
+			}
+			m[k] = v
+		}
 	}
 	// UniFi names are what you called the device, so they win.
 	for _, ip := range ips {

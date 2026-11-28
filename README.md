@@ -18,6 +18,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - Country and network owner for every public address, from the free DB-IP Lite databases (downloaded monthly into `/var/lib/netflow-server/geoip`; turn off with `geoip: {enabled: false}`)
 - Host names via reverse DNS next to addresses (on a UniFi network this also names local devices)
 - UniFi device names: with a read-only UniFi Integration API key (Settings) the names of clients and UniFi devices replace bare local addresses everywhere, synced every 5 minutes
+- DNS log (optional, Settings): this server forwards the DNS queries of your network to your router and records which device looked up which domain. Internet addresses then show the domain that pointed to them (for example `nos.nl` instead of a cloud host name), and the IP lookup lists the domains a device looked up, or the names that resolved to an internet address. Point the DHCP DNS server of a network at this server (UniFi: Settings → Networks → DHCP → DNS Server); the log follows the raw flows retention
 - Incident timeline per address: every alert and every contact (peer, service, direction, bytes each way) in time order for a chosen period, with search and filters, CSV export and a print layout for PDF reports
 - Device history: search a MAC address to see which IP addresses the device used and when
 - Alerts (detection only, nothing is blocked):
@@ -70,6 +71,12 @@ In UniFi Network (9.1 or newer) go to **Settings → CyberSecure → Traffic Log
 | Flow logging | All traffic            |
 
 Flows show up within a minute on the **Exporters** page.
+
+To see domain names per device, turn on the **DNS log** under Settings and set the
+DHCP DNS server of your network to this server's address. The service may listen on
+port 53 as the `netflow` user (systemd grants only `CAP_NET_BIND_SERVICE`). If
+`systemd-resolved` already listens on port 53 on this machine, set `DNSStubListener=no`
+in `/etc/systemd/resolved.conf` or use another listen address.
 
 ## Configuration
 

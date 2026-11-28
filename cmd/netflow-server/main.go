@@ -20,6 +20,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
 	"github.com/rhisijmuiden/netflow-server/internal/detect"
+	"github.com/rhisijmuiden/netflow-server/internal/dnslog"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/intel"
 	"github.com/rhisijmuiden/netflow-server/internal/notify"
@@ -108,6 +109,18 @@ func run(cfgPath string, log *slog.Logger) error {
 		return err
 	}
 	go ud.Keep(ctx)
+	dnsCh := make(chan dnslog.Entry, 10000)
+	go st.DNSWriter(ctx, dnsCh)
+	dl, err := dnslog.Open(cfg.StateDir, dnsCh, log)
+	if err != nil {
+		return err
+	}
+	if known, err := st.RecentNames(ctx, time.Now().Add(-24*time.Hour)); err == nil {
+		dl.Learn(known)
+	} else {
+		log.Warn("dnslog: load recent names", "err", err)
+	}
+	go dl.Run(ctx)
 	var det *detect.Engine
 	if cfg.Alerts.Enabled {
 		det = detect.New(st, gdb, tdb, detect.Settings{
@@ -128,7 +141,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, Notify: nt, UniFi: ud, UI: web.FS()}, log),
+		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, Notify: nt, UniFi: ud, DNS: dl, UI: web.FS()}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

@@ -5,7 +5,7 @@ export interface Talker { src: string; dst: string; proto: number; port: number;
 export interface Binding { addr?: string; mac?: string; first_seen: string; last_seen: string; flows: number; bytes: number }
 export interface MacReport { mac: string; name?: string; addresses: Binding[] | null; geo: Record<string, GeoInfo> }
 export interface Service { proto: number; port: number; bytes: number; packets: number; flows: number; hosts: number }
-export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string; mac?: string }
+export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string; mac?: string; domain?: string }
 export interface Share {
   key: string; name?: string; bytes: number; flows: number; hosts: number
   out_bytes?: number; in_bytes?: number; out_hosts?: number; in_hosts?: number
@@ -28,7 +28,11 @@ export interface IPReport {
   bucket_secs: number; timeline: Point[] | null; top_peers: Peer[] | null
   services: Service[] | null; self: GeoInfo; geo: Record<string, GeoInfo>; countries: Share[] | null
   devices: Binding[] | null
+  domains?: Domain[]
 }
+export interface Domain { name: string; queries: number; last: string; clients?: number }
+export interface DnsStatus { running: boolean; error?: string; since?: string; queries: number; failed: number; clients: number }
+export interface DnsSettings { enabled: boolean; listen: string; upstreams: string[] | null; status?: DnsStatus; server_addr?: string }
 export interface FlowRow {
   start: string; end: string; src: string; dst: string; src_port: number; dst_port: number
   proto: number; bytes: number; packets: number; exporter: string
@@ -168,6 +172,8 @@ export const api = {
   unifiSettings: () => get<UnifiSettings>('/api/settings/unifi'),
   saveUnifi: (s: unknown) => put<UnifiSettings>('/api/settings/unifi', s),
   testUnifi: (s: unknown) => send<UnifiStatus>('/api/settings/unifi/test', s),
+  dnsSettings: () => get<DnsSettings>('/api/settings/dnslog'),
+  saveDns: (s: DnsSettings) => put<DnsSettings>('/api/settings/dnslog', s),
   timeline: (ip: string, from: string, to: string) =>
     get<Timeline>(`/api/timeline/${encodeURIComponent(ip)}?${new URLSearchParams({ from, to })}`),
   audit: (range: string, action: string) => get<AuditEntry[]>(`/api/audit?${new URLSearchParams(action ? { range, action } : { range })}`),

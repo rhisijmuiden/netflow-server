@@ -268,6 +268,7 @@ export function IpLookupPage() {
                 <div className="mt-auto pt-1"><GeoCredit /></div>
               </section>
             )}
+            {(r.domains?.length ?? 0) > 0 && <DomainList domains={r.domains!} local={!!r.self?.private} />}
           </div>
 
           {(r.devices?.length ?? 0) > 1 && (
@@ -331,5 +332,32 @@ export function IpLookupPage() {
       )}
       {(rep.loading || flows.loading) && ip && <p className="text-muted m-0">{t('common.loading')}</p>}
     </>
+  )
+}
+
+/** Domains from the DNS log: what this device looked up, or what resolved to this address. */
+function DomainList({ domains, local }: { domains: NonNullable<IPReport['domains']>; local: boolean }) {
+  const { t, i18n } = useTranslation()
+  const lng = i18n.language
+  const [q, setQ] = useState('')
+  const shown = q ? domains.filter((d) => d.name.includes(q.toLowerCase())) : domains
+  return (
+    <section className="card p-4 flex-[1_1_320px] min-w-0 flex flex-col gap-2 max-h-[640px]">
+      <h2 className="m-0 text-[15px] font-semibold">{local ? t('dns.looked') : t('dns.resolved')}</h2>
+      <p className="m-0 text-[12px] text-muted">{local ? t('dns.lookedHint') : t('dns.resolvedHint')}</p>
+      {domains.length > 8 && (
+        <input className="input !min-h-9" placeholder={t('dns.filter')} aria-label={t('dns.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
+      )}
+      <ul className="list-none m-0 p-0 overflow-y-auto flex flex-col">
+        {shown.map((d) => (
+          <li key={d.name} className="flex items-baseline justify-between gap-3 py-1.5 border-b border-line last:border-b-0 min-w-0">
+            <span className="font-mono text-[13px] truncate" title={d.name}>{d.name}</span>
+            <span className="text-[11px] text-muted whitespace-nowrap tabular-nums">
+              {local ? t('dns.queries', { n: count(d.queries, lng) }) : t('dns.devices', { n: count(d.clients ?? 0, lng) })} · {dateTime(d.last, lng)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

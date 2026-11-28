@@ -10,11 +10,11 @@ export function GeoTag({ info, withOrg = true }: { info?: GeoInfo; withOrg?: boo
     return <span className="text-[11px] text-muted truncate max-w-[240px]" title={info.host}>{info.host ?? t('geo.local')}</span>
   }
   const name = info.country ? countryName(info.country, i18n.language) : ''
-  const text = info.host ?? (withOrg ? info.org : undefined)
+  const text = info.domain ?? info.host ?? (withOrg ? info.org : undefined)
   return (
     <span
       className="inline-flex items-center gap-1.5 text-[11px] text-muted min-w-0"
-      title={[info.host, name, info.asn ? `AS${info.asn} ${info.org ?? ''}` : ''].filter(Boolean).join(' · ')}
+      title={[info.domain, info.host, name, info.asn ? `AS${info.asn} ${info.org ?? ''}` : ''].filter(Boolean).join(' · ')}
     >
       {info.country && <span aria-label={name} role="img" className="text-[13px] leading-none">{flag(info.country)}</span>}
       {text && <span className="truncate max-w-[240px]">{text}</span>}

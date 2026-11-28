@@ -17,6 +17,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
 	"github.com/rhisijmuiden/netflow-server/internal/detect"
+	"github.com/rhisijmuiden/netflow-server/internal/dnslog"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/intel"
 	"github.com/rhisijmuiden/netflow-server/internal/notify"
@@ -38,6 +39,7 @@ type Server struct {
 	det     *detect.Engine
 	notify  *notify.Notifier
 	unifi   *unifi.Directory
+	dns     *dnslog.Logger
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
@@ -53,12 +55,13 @@ type Deps struct {
 	Detect    *detect.Engine
 	Notify    *notify.Notifier
 	UniFi     *unifi.Directory
+	DNS       *dnslog.Logger
 	UI        fs.FS
 }
 
 // New creates the HTTP handler.
 func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect, notify: d.Notify, unifi: d.UniFi,
+	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect, notify: d.Notify, unifi: d.UniFi, dns: d.DNS,
 		names: rdns.New(), ui: d.UI, log: log, started: time.Now()}
 	ui := d.UI
 	mux := http.NewServeMux()
@@ -87,6 +90,8 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/settings/unifi", s.unifiSettings)
 	mux.HandleFunc("PUT /api/settings/unifi", s.saveUnifi)
 	mux.HandleFunc("POST /api/settings/unifi/test", s.testUnifi)
+	mux.HandleFunc("GET /api/settings/dnslog", s.dnsSettings)
+	mux.HandleFunc("PUT /api/settings/dnslog", s.saveDNS)
 	mux.Handle("/", spa(ui))
 	return securityHeaders(s.requireSession(mux))
 }
@@ -268,7 +273,10 @@ func (s *Server) ip(w http.ResponseWriter, r *http.Request) {
 		Geo       GeoMap          `json:"geo"`
 		Countries []Share         `json:"countries"`
 		Devices   []store.Binding `json:"devices"`
-	}{IPReport: rep}
+		// Domains this device looked up (local address), or the names that
+		// resolved to this address (internet address). Needs the DNS log.
+		Domains []store.Domain `json:"domains"`
+	}{IPReport: rep, Domains: []store.Domain{}}
 	if rep.Flows > 0 {
 		if resp.Devices, err = s.st.IPDevices(r.Context(), a, f); err != nil {
 			s.fail(w, err)
@@ -276,6 +284,17 @@ func (s *Server) ip(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp.Self = s.geoFor(a.String())[a.String()]
+	if s.dns.Settings().Enabled {
+		if resp.Self.Private {
+			resp.Domains, err = s.st.ClientDomains(r.Context(), a, f, 100)
+		} else {
+			resp.Domains, err = s.st.AddrDomains(r.Context(), a, f, 50)
+		}
+		if err != nil {
+			s.log.Warn("dns domains", "err", err)
+			resp.Domains = []store.Domain{}
+		}
+	}
 	addrs := make([]string, len(rep.TopPeers))
 	vols := map[netip.Addr]*addrVol{}
 	for i, p := range rep.TopPeers {

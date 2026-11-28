@@ -87,6 +87,7 @@ func (s *Store) SetRetention(ctx context.Context, r Retention) error {
 func (s *Store) applyRetention(ctx context.Context, r Retention) error {
 	for _, q := range []string{
 		fmt.Sprintf("ALTER TABLE %s.flows MODIFY TTL toDateTime(received) + INTERVAL %d DAY", s.db, r.FlowsDays),
+		fmt.Sprintf("ALTER TABLE %s.dns_log MODIFY TTL toDateTime(ts) + INTERVAL %d DAY", s.db, r.FlowsDays),
 		fmt.Sprintf("ALTER TABLE %s.traffic_1h MODIFY TTL hour + INTERVAL %d DAY", s.db, r.HourlyDays),
 		fmt.Sprintf("ALTER TABLE %s.traffic_1m MODIFY TTL minute + INTERVAL %d DAY", s.db, r.MinuteDays),
 		fmt.Sprintf("ALTER TABLE %s.alerts MODIFY TTL toDateTime(ts) + INTERVAL %d DAY", s.db, r.AlertsDays),

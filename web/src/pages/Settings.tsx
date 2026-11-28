@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type Retention, type RetentionInfo, type UnifiSettings } from '../api'
+import { api, type DnsSettings, type Retention, type RetentionInfo, type UnifiSettings } from '../api'
 import { bytes, count, dateTime } from '../format'
 import { Field, Toggle } from '../components/Form'
 import { PasswordInput } from '../components/PasswordInput'
@@ -95,6 +95,7 @@ export function SettingsPage() {
           <button type="submit" className="btn btn-primary min-w-[160px]" disabled={!!busy}>{busy === 'save' ? t('auth.saving') : t('mail.save')}</button>
         </div>
       </form>
+      <DnsSection />
       <RetentionSection />
     </>
   )
@@ -182,6 +183,74 @@ function RetentionSection() {
       {msg && <div className={`alert ${msg.ok ? 'alert-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</div>}
       <div>
         <button type="submit" className="btn btn-primary min-w-[160px]" disabled={busy || !r}>{busy ? t('auth.saving') : t('mail.save')}</button>
+      </div>
+    </form>
+  )
+}
+
+/** Optional DNS forwarder that records which device looked up which domain. */
+function DnsSection() {
+  const { t, i18n } = useTranslation()
+  const lng = i18n.language
+  const [s, setS] = useState<DnsSettings | null>(null)
+  const [ups, setUps] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const load = (v: DnsSettings) => {
+    setS(v)
+    setUps((v.upstreams ?? []).join(', '))
+  }
+  useEffect(() => {
+    api.dnsSettings().then(load).catch((e: Error) => setMsg({ ok: false, text: e.message }))
+  }, [])
+  if (!s) return msg ? <div className="alert" role="alert">{msg.text}</div> : null
+
+  const save = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      load(await api.saveDns({ enabled: s.enabled, listen: s.listen, upstreams: ups.split(/[\s,;]+/).filter(Boolean) }))
+      setMsg({ ok: true, text: t('mail.saved') })
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message })
+      api.dnsSettings().then((v) => setS({ ...s, status: v.status })).catch(() => {})
+    } finally {
+      setBusy(false)
+    }
+  }
+  const st = s.status
+  const server = s.server_addr || window.location.hostname
+
+  return (
+    <form className="card p-5 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save() }} noValidate>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 text-[15px] font-semibold">{t('dns.title')}</h2>
+        <Toggle checked={s.enabled} onChange={(v) => setS({ ...s, enabled: v })} label={s.enabled ? t('mail.on') : t('mail.off')} />
+      </div>
+      <p className="m-0 text-[13px] text-muted">{t('dns.hint')}</p>
+      <ol className="m-0 pl-5 list-decimal text-[13px] text-soft flex flex-col gap-1">
+        <li>{t('dns.step1')}</li>
+        <li>{t('dns.step2', { addr: server })}</li>
+        <li>{t('dns.step3')}</li>
+      </ol>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('dns.upstreams')} hint={t('dns.upstreamsHint')}>
+          {(id) => <input id={id} className="input" value={ups} placeholder="192.168.1.1, 1.1.1.1" autoComplete="off" onChange={(e) => setUps(e.target.value)} />}
+        </Field>
+        <Field label={t('dns.listen')} hint={t('dns.listenHint')}>
+          {(id) => <input id={id} className="input" value={s.listen} placeholder=":53" autoComplete="off" onChange={(e) => setS({ ...s, listen: e.target.value.trim() })} />}
+        </Field>
+      </div>
+      {st && (st.running || st.error) && (
+        <p className={`m-0 text-[12px] ${st.running ? 'text-soft' : 'text-danger'}`}>
+          {st.running
+            ? t('dns.running', { since: st.since ? dateTime(st.since, lng) : '', queries: count(st.queries, lng), clients: count(st.clients, lng), failed: count(st.failed, lng) })
+            : st.error}
+        </p>
+      )}
+      {msg && <div className={`alert ${msg.ok ? 'alert-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</div>}
+      <div>
+        <button type="submit" className="btn btn-primary min-w-[160px]" disabled={busy}>{busy ? t('auth.saving') : t('mail.save')}</button>
       </div>
     </form>
   )

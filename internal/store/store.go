@@ -127,7 +127,10 @@ func (s *Store) migrate(ctx context.Context, retentionDays int) error {
 	if err := s.migrateAudit(ctx); err != nil {
 		return err
 	}
-	return s.migrateHourly(ctx)
+	if err := s.migrateHourly(ctx); err != nil {
+		return err
+	}
+	return s.migrateDNS(ctx)
 }
 
 func v6(a netip.Addr) netip.Addr {
