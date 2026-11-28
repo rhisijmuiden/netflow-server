@@ -15,7 +15,9 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
+	"github.com/rhisijmuiden/netflow-server/internal/detect"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
+	"github.com/rhisijmuiden/netflow-server/internal/intel"
 	"github.com/rhisijmuiden/netflow-server/internal/rdns"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
@@ -29,14 +31,29 @@ type Server struct {
 	auth    *auth.Manager
 	geo     *geo.DB
 	names   *rdns.Cache
+	intel   *intel.DB
+	det     *detect.Engine
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
 }
 
+// Deps are the services the API reads from.
+type Deps struct {
+	Collector *collector.Collector
+	Store     *store.Store
+	Auth      *auth.Manager
+	Geo       *geo.DB
+	Intel     *intel.DB
+	Detect    *detect.Engine
+	UI        fs.FS
+}
+
 // New creates the HTTP handler.
-func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.Manager, gdb *geo.DB, ui fs.FS, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: col, st: st, auth: am, geo: gdb, names: rdns.New(), ui: ui, log: log, started: time.Now()}
+func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
+	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect,
+		names: rdns.New(), ui: d.UI, log: log, started: time.Now()}
+	ui := d.UI
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/auth/login", s.login)
@@ -49,6 +66,10 @@ func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.
 	mux.HandleFunc("GET /api/ip/{ip}", s.ip)
 	mux.HandleFunc("GET /api/ip/{ip}/flows", s.ipFlows)
 	mux.HandleFunc("GET /api/mac/{mac}", s.macHistory)
+	mux.HandleFunc("GET /api/alerts", s.alerts)
+	mux.HandleFunc("GET /api/alerts/counts", s.alertCounts)
+	mux.HandleFunc("POST /api/alerts/ack", s.ackAlerts)
+	mux.HandleFunc("GET /api/intel", s.intelStatus)
 	mux.Handle("/", spa(ui))
 	return securityHeaders(s.requireSession(mux))
 }
@@ -101,6 +122,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		"flows_dropped":  s.col.Dropped(),
 		"retention_days": s.cfg.ClickHouse.RetentionDays,
 		"geoip_ready":    s.geo.Ready(),
+		"intel_feeds":    len(s.intel.Statuses()),
 	})
 }
 
@@ -167,14 +189,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	if s.geo.Ready() {
 		// The 5000 busiest addresses cover nearly all traffic; grouping them
 		// in Go avoids loading the GeoIP data into ClickHouse.
-		top, err := s.st.TopAddrs(r.Context(), f, 5000)
+		top, err := s.st.RemoteAddrs(r.Context(), f, 5000)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		vols := make([]addrVol, len(top))
 		for i, v := range top {
-			vols[i] = addrVol{v.Addr, v.Bytes, v.Flows}
+			vols[i] = addrVol{addr: v.Addr, bytes: v.Bytes, flows: v.Flows, out: v.OutBytes, in: v.InBytes}
 		}
 		resp.Countries, resp.ASNs = s.shares(vols, 10)
 		resp.AllCountries, _ = s.shares(vols, 250)

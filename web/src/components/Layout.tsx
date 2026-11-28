@@ -1,17 +1,17 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { setLanguage } from '../i18n'
-import { useAsync, useTheme } from '../hooks'
+import { useAsync, useTheme, useTick } from '../hooks'
 import { api } from '../api'
 import { InfoDialog } from './InfoDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { useAuth } from '../auth'
 import {
-  IconBackup, IconExporters, IconInfo, IconKey, IconLogout, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
+  IconBackup, IconBell, IconExporters, IconInfo, IconKey, IconLogout, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
 } from './Icons'
 
-function Item({ to, icon, children }: { to: string; icon: ReactNode; children: ReactNode }) {
+function Item({ to, icon, children, badge }: { to: string; icon: ReactNode; children: ReactNode; badge?: ReactNode }) {
   return (
     <NavLink
       to={to}
@@ -23,7 +23,8 @@ function Item({ to, icon, children }: { to: string; icon: ReactNode; children: R
       }
     >
       {icon}
-      <span>{children}</span>
+      <span className="grow">{children}</span>
+      {badge}
     </NavLink>
   )
 }
@@ -39,6 +40,24 @@ export function Layout() {
   const [pwOpen, setPwOpen] = useState(false)
   const { session, logout } = useAuth()
   const info = useAsync(() => api.info(), [])
+  const tick = useTick(60_000)
+  const [changed, setChanged] = useState(0)
+  useEffect(() => {
+    const on = () => setChanged((n) => n + 1)
+    window.addEventListener('nfs:alerts-changed', on)
+    return () => window.removeEventListener('nfs:alerts-changed', on)
+  }, [])
+  const counts = useAsync(() => api.alertCounts(), [tick, changed])
+  const urgent = (counts.data?.open.critical ?? 0) + (counts.data?.open.warning ?? 0)
+  const badge = urgent > 0 ? (
+    <span
+      className="min-w-5 h-5 px-1.5 rounded-full grid place-items-center text-[11px] font-semibold text-white"
+      style={{ background: counts.data?.open.critical ? 'var(--danger)' : 'var(--warning)' }}
+      aria-label={t('alerts.badge', { count: urgent })}
+    >
+      {urgent > 99 ? '99+' : urgent}
+    </span>
+  ) : undefined
 
   return (
     <div className="min-h-screen flex flex-wrap">
@@ -54,6 +73,7 @@ export function Layout() {
         <Section>{t('nav.monitoring')}</Section>
         <Item to="/" icon={<IconOverview />}>{t('nav.overview')}</Item>
         <Item to="/ip" icon={<IconSearch />}>{t('nav.ipLookup')}</Item>
+        <Item to="/alerts" icon={<IconBell />} badge={badge}>{t('nav.alerts')}</Item>
         <Item to="/exporters" icon={<IconExporters />}>{t('nav.exporters')}</Item>
 
         <Section>{t('nav.admin')}</Section>

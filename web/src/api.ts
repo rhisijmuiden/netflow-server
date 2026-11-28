@@ -6,13 +6,16 @@ export interface Binding { addr?: string; mac?: string; first_seen: string; last
 export interface MacReport { mac: string; addresses: Binding[] | null; geo: Record<string, GeoInfo> }
 export interface Service { proto: number; port: number; bytes: number; packets: number; flows: number; hosts: number }
 export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string }
-export interface Share { key: string; name?: string; bytes: number; flows: number; hosts: number }
+export interface Share {
+  key: string; name?: string; bytes: number; flows: number; hosts: number
+  out_bytes?: number; in_bytes?: number; out_hosts?: number; in_hosts?: number
+}
 export interface Overview {
   from: string; to: string; bytes: number; packets: number; flows: number; hosts: number
   bucket_secs: number; series: Point[] | null; top: Talker[] | null
   services: Service[] | null; transports: Service[] | null
   geo: Record<string, GeoInfo>; countries: Share[] | null; asns: Share[] | null
-  all_countries: Share[] | null; country_hosts: Record<string, { addr: string; host?: string; org?: string; bytes: number }[]> | null
+  all_countries: Share[] | null; country_hosts: Record<string, { addr: string; host?: string; org?: string; bytes: number; out?: number; in?: number }[]> | null
   home_country?: string
 }
 export interface Peer {
@@ -36,8 +39,20 @@ export interface Exporter {
 export interface Info {
   name: string; version: string; commit: string; build_date: string; channel: string; branch: string
   uptime_secs: number; collector: string; flows_written: number; flows_failed: number; flows_dropped: number
-  retention_days: number; geoip_ready: boolean
+  retention_days: number; geoip_ready: boolean; intel_feeds?: number
 }
+
+export type Severity = 'info' | 'warning' | 'critical'
+export type AlertKind = 'threat' | 'port_scan' | 'host_scan' | 'beacon' | 'new_device' | 'new_country' | 'new_asn' | 'upload_spike'
+export interface Alert {
+  id: string; ts: string; kind: AlertKind; severity: Severity; title: string
+  src?: string; dst?: string; port?: number; proto?: number; detail?: string
+  acked: boolean; acked_by?: string; acked_at?: string
+}
+export interface AlertList { alerts: Alert[]; geo: Record<string, GeoInfo> }
+export interface AlertCounts { open: Partial<Record<Severity, number>>; learning?: boolean; learning_until?: string }
+export interface AlertFilter { range: string; severity?: string; kind?: string; state?: string; ip?: string }
+export interface FeedStatus { id: string; name: string; url: string; severity: Severity; about: string; entries: number; updated?: string; error?: string }
 
 /** What the statistics look at: time range plus optional protocol and port. */
 export interface Filter { range: Range; proto?: string; port?: string }
@@ -107,5 +122,9 @@ export const api = {
   flows: (ip: string, f: Filter, peer?: string) =>
     get<FlowRow[]>(`/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '200', peer })}`),
   mac: (mac: string, f: Filter) => get<MacReport>(`/api/mac/${encodeURIComponent(mac)}?${qs(f)}`),
+  alerts: (f: AlertFilter) => get<AlertList>(`/api/alerts?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`),
+  alertCounts: () => get<AlertCounts>('/api/alerts/counts'),
+  ackAlerts: (ids: string[], acked = true) => send<{ updated: number }>('/api/alerts/ack', { ids, acked }),
+  intel: () => get<{ feeds: FeedStatus[] | null }>('/api/intel'),
   flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }

@@ -368,25 +368,40 @@ func (s *Store) Flows(ctx context.Context, ip netip.Addr, peer *netip.Addr, f Fi
 	return res, rows.Err()
 }
 
-// AddrVolume is the traffic to and from one address.
+// AddrVolume is the traffic between your network and one internet address,
+// split by who started the connection.
 type AddrVolume struct {
-	Addr  netip.Addr
-	Bytes uint64
-	Flows uint64
+	Addr     netip.Addr
+	Bytes    uint64 // OutBytes + InBytes
+	Flows    uint64
+	OutBytes uint64 // connections your network started (both directions of them)
+	OutFlows uint64
+	InBytes  uint64 // connections the internet address started
+	InFlows  uint64
 }
 
-// TopAddrs returns the addresses with the most traffic, counting both
-// directions.
-func (s *Store) TopAddrs(ctx context.Context, f Filter, limit int) ([]AddrVolume, error) {
+// localSrc: the source is on your network (private range, or a LAN MAC).
+var localSrc = "(" + privateExpr("src_addr") + " OR src_mac != 0)"
+
+// srcStarted guesses who opened the connection: the side with the higher,
+// ephemeral port. For a reply flow the destination started it.
+const srcStarted = "(dst_port <= src_port)"
+
+// RemoteAddrs returns the busiest internet addresses with inbound and
+// outbound connection volume. Flows between two local addresses are left out.
+func (s *Store) RemoteAddrs(ctx context.Context, f Filter, limit int) ([]AddrVolume, error) {
 	w, args := f.where()
 	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
-		SELECT addr, sum(b) AS total, sum(n) FROM (
-			SELECT src_addr AS addr, sum(bytes * sampling_rate) AS b, count() AS n
-			FROM %[1]s.flows WHERE %[2]s GROUP BY addr
-			UNION ALL
-			SELECT dst_addr AS addr, sum(bytes * sampling_rate) AS b, count() AS n
-			FROM %[1]s.flows WHERE %[2]s GROUP BY addr
-		) GROUP BY addr ORDER BY total DESC LIMIT %[3]d`, s.db, w, limit), cat(args, args)...)
+		SELECT if(loc, dst_addr, src_addr) AS remote,
+		       sumIf(b, outbound) AS ob, countIf(outbound) AS ofl,
+		       sumIf(b, NOT outbound) AS ib, countIf(NOT outbound) AS ifl
+		FROM (
+			SELECT src_addr, dst_addr, bytes * sampling_rate AS b,
+			       %[3]s AS loc, (loc = %[4]s) AS outbound
+			FROM %[1]s.flows WHERE %[2]s
+		)
+		WHERE NOT (loc AND %[5]s)
+		GROUP BY remote ORDER BY ob + ib DESC LIMIT %[6]d`, s.db, w, localSrc, srcStarted, privateExpr("dst_addr"), limit), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -394,10 +409,11 @@ func (s *Store) TopAddrs(ctx context.Context, f Filter, limit int) ([]AddrVolume
 	var out []AddrVolume
 	for rows.Next() {
 		var v AddrVolume
-		if err := rows.Scan(&v.Addr, &v.Bytes, &v.Flows); err != nil {
+		if err := rows.Scan(&v.Addr, &v.OutBytes, &v.OutFlows, &v.InBytes, &v.InFlows); err != nil {
 			return nil, err
 		}
 		v.Addr = v.Addr.Unmap()
+		v.Bytes, v.Flows = v.OutBytes+v.InBytes, v.OutFlows+v.InFlows
 		out = append(out, v)
 	}
 	return out, rows.Err()

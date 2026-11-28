@@ -29,6 +29,11 @@ geoip:
   enabled: true              # country and network owner per IP (DB-IP Lite, monthly download)
   home_country: ""           # your country code, e.g. NL: the world map draws lines from there
 
+alerts:
+  enabled: true              # scans, beaconing, new devices/countries, upload spikes
+  threat_intel: true         # public malware/C2 blocklists (abuse.ch, Spamhaus DROP, ET)
+  learning_days: 7           # no "first seen" alerts while the baseline is learned
+
 clickhouse:
   addr: "127.0.0.1:9000"
   database: netflow

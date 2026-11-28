@@ -50,6 +50,18 @@ type Config struct {
 		HomeCountry string `yaml:"home_country"`
 	} `yaml:"geoip"`
 
+	Alerts struct {
+		// Enabled runs the detectors (scans, beaconing, first seen, uploads).
+		Enabled bool `yaml:"enabled"`
+		// ThreatIntel downloads public malware/C2 blocklists into
+		// StateDir/intel (abuse.ch, Spamhaus DROP, Emerging Threats).
+		ThreatIntel bool `yaml:"threat_intel"`
+		// LearningDays: no "first seen" alerts in the first days after install.
+		LearningDays  int `yaml:"learning_days"`
+		PortScanPorts int `yaml:"port_scan_ports"`
+		HostScanHosts int `yaml:"host_scan_hosts"`
+	} `yaml:"alerts"`
+
 	// FlushInterval controls how often batches are written to ClickHouse.
 	FlushInterval time.Duration `yaml:"flush_interval"`
 	// BatchSize is the maximum number of flows per insert.
@@ -62,6 +74,9 @@ func Default() Config {
 	c.Channel = "production"
 	c.StateDir = "/var/lib/netflow-server"
 	c.GeoIP.Enabled = true
+	c.Alerts.Enabled = true
+	c.Alerts.ThreatIntel = true
+	c.Alerts.LearningDays = 7
 	c.Collector.Listen = ":2055"
 	c.Collector.Workers = 4
 	c.HTTP.Listen = ":8080"

@@ -7,22 +7,28 @@ traffic, and when, with a visual connection map.
 
 It is an analyzer and logging machine. It does not block traffic.
 
-## Features (v0.1)
+## Features
 
 - IPFIX (v10), NetFlow v9 and v5 listener on UDP 2055, with templates kept per exporter
 - Flows stored in ClickHouse, raw flows kept for 30 days (configurable), 1-minute rollups for a year
 - Overview with traffic graph, top talkers, top protocols and services (HTTPS, QUIC, DNS, ...), traffic per IP protocol, top countries and networks (ASN)
-- World map of where connections go, with lines from your own country (`geoip.home_country`) and the busiest addresses per country
+- World map of connections, split into outgoing (started by your network) and incoming (started from the internet), with lines from your own country (`geoip.home_country`), a switch for both/outgoing/incoming and the busiest addresses per country
 - Filter every statistic on time range, protocol and port (also via the URL, e.g. `/?proto=udp&port=443`)
 - IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
 - Country and network owner for every public address, from the free DB-IP Lite databases (downloaded monthly into `/var/lib/netflow-server/geoip`; turn off with `geoip: {enabled: false}`)
 - Host names via reverse DNS next to addresses (on a UniFi network this also names local devices)
 - Device history: search a MAC address to see which IP addresses the device used and when
+- Alerts (detection only, nothing is blocked):
+  - threat intelligence: traffic with addresses on abuse.ch Feodo Tracker, abuse.ch ThreatFox, Spamhaus DROP and Emerging Threats compromised-IP lists (refreshed every 6 hours into `/var/lib/netflow-server/intel`)
+  - port scans and host scans from devices on your network
+  - beaconing: very regular small connections to one internet address
+  - first seen: new device (MAC), first traffic to a new country or network (after a 7-day learning period)
+  - upload spikes: a device sends far more to the internet in an hour than in the last 14 days
 - Exporters page with live packet, flow and error counters
 - Login page with session cookie, forced password change on first login, lockout after 5 failed attempts
 - English and Dutch UI, dark and light theme, Info dialog with version and channel
 
-Planned (see the roadmap): users and roles, SMTP mail settings and alerts, full and
+Planned (see the roadmap): users and roles, SMTP mail settings and alert e-mails, full and
 incremental backups to FTP/FTPS/SCP with restore, update from the UI with a
 production and a test channel.
 
@@ -75,6 +81,15 @@ http:
   listen: ":8080"
   admin_user: admin
   admin_password: "..."
+geoip:
+  enabled: true
+  home_country: NL           # the world map draws lines from here
+alerts:
+  enabled: true
+  threat_intel: true
+  learning_days: 7
+  port_scan_ports: 100       # distinct ports from one source to one host in 5 minutes
+  host_scan_hosts: 50        # distinct hosts from one source on one port in 5 minutes
 clickhouse:
   addr: 127.0.0.1:9000
   database: netflow

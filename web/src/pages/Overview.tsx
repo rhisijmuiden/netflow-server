@@ -12,7 +12,7 @@ import { FilterBar } from '../components/FilterBar'
 import { BarList } from '../components/BarList'
 import { GeoCredit, GeoTag } from '../components/Geo'
 import { EChart, cssVar } from '../components/EChart'
-import { WorldMap } from '../components/WorldMap'
+import { DirectionLegend, WorldMap, dirBytes, type Direction } from '../components/WorldMap'
 import { IconSearch } from '../components/Icons'
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -37,6 +37,22 @@ export function OverviewPage() {
   const d = ov.data
   const lng = i18n.language
   const [country, setCountry] = useState<string | null>(null)
+  const [dir, setDir] = useState<Direction>(() => {
+    try {
+      const v = localStorage.getItem('nfs:map-dir')
+      return v === 'in' || v === 'out' ? v : 'both'
+    } catch {
+      return 'both'
+    }
+  })
+  const changeDir = (m: Direction) => {
+    setDir(m)
+    try {
+      localStorage.setItem('nfs:map-dir', m)
+    } catch {
+      /* private mode */
+    }
+  }
   const selShare = country ? (d?.all_countries ?? []).find((c) => c.key === country) : undefined
 
   const option = useMemo<EChartsOption>(() => {
@@ -175,7 +191,9 @@ export function OverviewPage() {
               <h2 className="m-0 text-[15px] font-semibold grow">{t('overview.map')}</h2>
               <span className="text-[11px] text-muted">{t('overview.mapHint')}</span>
             </div>
-            <WorldMap data={d?.all_countries ?? []} home={d?.home_country} selected={country} onSelect={setCountry} />
+            <WorldMap data={d?.all_countries ?? []} home={d?.home_country} selected={country} onSelect={setCountry} mode={dir} />
+            <DirectionLegend mode={dir} onChange={changeDir} />
+            {!d?.home_country && <p className="m-0 text-[12px] text-muted">{t('overview.noHome')}</p>}
           </section>
           <section className="card p-4 flex-[1_1_300px] min-w-0 flex flex-col gap-2">
             {country ? (
@@ -185,9 +203,12 @@ export function OverviewPage() {
                   <button type="button" className="btn !min-h-9 !px-2.5" aria-label={t('info.close')} onClick={() => setCountry(null)}>×</button>
                 </div>
                 {selShare && (
-                  <p className="m-0 text-[13px] text-soft">
-                    {bytes(selShare.bytes)} · {t('overview.hostsCount', { n: count(selShare.hosts, lng) })} · {count(selShare.flows, lng)} flows
-                  </p>
+                  <>
+                    <p className="m-0 text-[13px] text-soft">
+                      {bytes(selShare.bytes)} · {t('overview.hostsCount', { n: count(selShare.hosts, lng) })} · {count(selShare.flows, lng)} flows
+                    </p>
+                    <DirSplit out={selShare.out_bytes ?? 0} inb={selShare.in_bytes ?? 0} outHosts={selShare.out_hosts ?? 0} inHosts={selShare.in_hosts ?? 0} />
+                  </>
                 )}
                 <h3 className="m-0 mt-2 text-[13px] font-semibold text-soft">{t('overview.busiestThere')}</h3>
                 <ul className="m-0 p-0 list-none flex flex-col gap-1">
@@ -197,7 +218,10 @@ export function OverviewPage() {
                         <Link to={`/ip/${h.addr}`} className="truncate">{h.addr}</Link>
                         {(h.host || h.org) && <span className="text-[11px] text-muted truncate" title={h.org}>{h.host ?? h.org}</span>}
                       </span>
-                      <span className="text-[13px] font-semibold">{bytes(h.bytes)}</span>
+                      <span className="flex flex-col items-end text-[12px] leading-tight shrink-0">
+                        {!!h.out && <span className="text-outbound" title={t('overview.dirOut')}>↑ {bytes(h.out)}</span>}
+                        {!!h.in && <span className="text-inbound" title={t('overview.dirIn')}>↓ {bytes(h.in)}</span>}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -207,11 +231,12 @@ export function OverviewPage() {
                 <h2 className="m-0 text-[15px] font-semibold">{t('overview.countries')}</h2>
                 <BarList
                   empty={t('overview.noData')}
-                  items={(d?.countries ?? []).map((c) => ({
+                  items={(d?.all_countries ?? []).filter((c) => dirBytes(c, dir) > 0)
+                    .sort((a, b) => dirBytes(b, dir) - dirBytes(a, dir)).slice(0, 10).map((c) => ({
                     key: c.key,
                     label: <>{flag(c.key)} {c.key === '??' ? t('geo.unknown') : countryName(c.key, lng)}</>,
-                    sub: t('overview.hostsCount', { n: count(c.hosts, lng) }),
-                    bytes: c.bytes,
+                    sub: t('overview.hostsCount', { n: count(dir === 'out' ? c.out_hosts ?? 0 : dir === 'in' ? c.in_hosts ?? 0 : c.hosts, lng) }),
+                    bytes: dirBytes(c, dir),
                     onClick: c.key === '??' ? undefined : () => setCountry(c.key),
                   }))}
                 />
@@ -236,5 +261,24 @@ export function OverviewPage() {
       )}
       {info.data?.geoip_ready && <div className="text-right -mt-2"><GeoCredit /></div>}
     </>
+  )
+}
+
+/** Outgoing versus incoming traffic of one country as a split bar. */
+function DirSplit({ out, inb, outHosts, inHosts }: { out: number; inb: number; outHosts: number; inHosts: number }) {
+  const { t } = useTranslation()
+  const total = Math.max(1, out + inb)
+  const pct = Math.round((out / total) * 100)
+  return (
+    <div className="flex flex-col gap-1.5 mt-1">
+      <div className="flex h-2 rounded-full overflow-hidden bg-surface-2" role="img" aria-label={`${t('overview.dirOut')} ${pct}%`}>
+        <span style={{ width: `${(out / total) * 100}%`, background: 'var(--outbound)' }} />
+        <span style={{ width: `${(inb / total) * 100}%`, background: 'var(--inbound)' }} />
+      </div>
+      <div className="flex justify-between gap-2 text-[12px]">
+        <span className="text-outbound">↑ {t('overview.dirOut')}: {bytes(out)} · {t('overview.hostsCount', { n: outHosts })}</span>
+        <span className="text-inbound text-right">↓ {t('overview.dirIn')}: {bytes(inb)} · {t('overview.hostsCount', { n: inHosts })}</span>
+      </div>
+    </div>
   )
 }

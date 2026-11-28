@@ -19,7 +19,9 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
+	"github.com/rhisijmuiden/netflow-server/internal/detect"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
+	"github.com/rhisijmuiden/netflow-server/internal/intel"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 	"github.com/rhisijmuiden/netflow-server/internal/web"
@@ -89,12 +91,27 @@ func run(cfgPath string, log *slog.Logger) error {
 		close(writerDone)
 	}()
 
+	var tdb *intel.DB
+	if cfg.Alerts.ThreatIntel {
+		tdb = intel.Open(filepath.Join(cfg.StateDir, "intel"), log)
+		go tdb.Keep(ctx)
+	}
+	var det *detect.Engine
+	if cfg.Alerts.Enabled {
+		det = detect.New(st, gdb, tdb, detect.Settings{
+			PortScanPorts:  cfg.Alerts.PortScanPorts,
+			HostScanHosts:  cfg.Alerts.HostScanHosts,
+			LearningPeriod: time.Duration(cfg.Alerts.LearningDays) * 24 * time.Hour,
+		}, log)
+		go det.Run(ctx)
+	}
+
 	colErr := make(chan error, 1)
 	go func() { colErr <- col.Run(ctx) }()
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, col, st, am, gdb, web.FS(), log),
+		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, UI: web.FS()}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

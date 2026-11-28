@@ -21,7 +21,7 @@ func TestLoginFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	ui := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
-	srv := httptest.NewServer(New(cfg, nil, nil, am, nil, ui, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(New(cfg, Deps{Auth: am, UI: ui}, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	defer srv.Close()
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}

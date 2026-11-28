@@ -49,3 +49,12 @@ export const IconEye = (p: P) => (
 export const IconEyeOff = (p: P) => (
   <svg {...base} {...p}><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 005.4-1.6M9.9 9.9a3 3 0 004.2 4.2" /></svg>
 )
+export const IconBell = (p: P) => (
+  <svg {...base} {...p}><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 003.4 0" /></svg>
+)
+export const IconCheck = (p: P) => (
+  <svg {...base} {...p}><path d="M5 12l5 5L20 7" /></svg>
+)
+export const IconShield = (p: P) => (
+  <svg {...base} {...p}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
+)

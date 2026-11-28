@@ -58,6 +58,12 @@ type Share struct {
 	Bytes uint64 `json:"bytes"`
 	Flows uint64 `json:"flows"`
 	Hosts int    `json:"hosts"`
+	// Split by who started the connection: your network (out) or the
+	// internet address (in).
+	OutBytes uint64 `json:"out_bytes"`
+	InBytes  uint64 `json:"in_bytes"`
+	OutHosts int    `json:"out_hosts"`
+	InHosts  int    `json:"in_hosts"`
 }
 
 // HostVol is one busy address inside a country, for the world map.
@@ -66,6 +72,8 @@ type HostVol struct {
 	Host  string `json:"host,omitempty"`
 	Org   string `json:"org,omitempty"`
 	Bytes uint64 `json:"bytes"`
+	Out   uint64 `json:"out"`
+	In    uint64 `json:"in"`
 }
 
 // countryHosts lists the busiest public addresses per country, n each.
@@ -76,7 +84,7 @@ func (s *Server) countryHosts(addrs []addrVol, n int) map[string][]HostVol {
 		if info.Private || info.Country == "" || len(out[info.Country]) >= n {
 			continue
 		}
-		out[info.Country] = append(out[info.Country], HostVol{Addr: v.addr.String(), Org: info.Org, Bytes: v.bytes})
+		out[info.Country] = append(out[info.Country], HostVol{Addr: v.addr.String(), Org: info.Org, Bytes: v.bytes, Out: v.out, In: v.in})
 	}
 	return out
 }
@@ -97,16 +105,12 @@ func (s *Server) shares(addrs []addrVol, n int) (countries, asns []Share) {
 		if byC[c] == nil {
 			byC[c] = &Share{Key: c}
 		}
-		byC[c].Bytes += v.bytes
-		byC[c].Flows += v.flows
-		byC[c].Hosts++
+		byC[c].add(v)
 		if info.ASN != 0 {
 			if byA[info.ASN] == nil {
 				byA[info.ASN] = &Share{Key: strconv.FormatUint(uint64(info.ASN), 10), Name: info.Org}
 			}
-			byA[info.ASN].Bytes += v.bytes
-			byA[info.ASN].Flows += v.flows
-			byA[info.ASN].Hosts++
+			byA[info.ASN].add(v)
 		}
 	}
 	return top(byC, n), top(byA, n)
@@ -115,6 +119,21 @@ func (s *Server) shares(addrs []addrVol, n int) (countries, asns []Share) {
 type addrVol struct {
 	addr         netip.Addr
 	bytes, flows uint64
+	out, in      uint64
+}
+
+func (sh *Share) add(v addrVol) {
+	sh.Bytes += v.bytes
+	sh.Flows += v.flows
+	sh.Hosts++
+	sh.OutBytes += v.out
+	sh.InBytes += v.in
+	if v.out > 0 {
+		sh.OutHosts++
+	}
+	if v.in > 0 {
+		sh.InHosts++
+	}
 }
 
 func top[K comparable](m map[K]*Share, n int) []Share {
