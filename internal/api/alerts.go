@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -111,6 +112,15 @@ func (s *Server) ackAlerts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	action := "alerts_handled"
+	if !acked {
+		action = "alerts_reopened"
+	}
+	target := req.IDs[0]
+	if len(req.IDs) > 1 {
+		target = fmt.Sprintf("%d alerts", len(req.IDs))
+	}
+	s.audit(r, user, action, target, "", true)
 	writeJSON(w, http.StatusOK, map[string]any{"updated": n})
 }
 

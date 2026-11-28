@@ -58,3 +58,6 @@ export const IconCheck = (p: P) => (
 export const IconShield = (p: P) => (
   <svg {...base} {...p}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
 )
+export const IconAudit = (p: P) => (
+  <svg {...base} {...p}><path d="M9 4h6M9 4a1 1 0 00-1 1v1h8V5a1 1 0 00-1-1M8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4" /></svg>
+)

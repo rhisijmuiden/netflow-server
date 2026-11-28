@@ -39,10 +39,12 @@ func (s *Server) saveUnifi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.unifi.Save(s.mergeUnifi(req)); err != nil {
+		s.audit(r, "", "unifi_saved", req.URL, err.Error(), false)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	s.log.Info("unifi settings saved", "enabled", req.Enabled)
+	s.audit(r, "", "unifi_saved", req.URL, "", true)
 	// Give the first sync a moment so the page shows its result.
 	time.Sleep(1500 * time.Millisecond)
 	s.unifiSettings(w, r)
@@ -62,6 +64,7 @@ func (s *Server) testUnifi(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	st := s.unifi.Sync(ctx, set)
+	s.audit(r, "", "unifi_test", set.URL, st.Error, st.OK)
 	if !st.OK {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": st.Error})
 		return

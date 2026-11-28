@@ -3,6 +3,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -73,6 +74,7 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/ip/{ip}/flows", s.ipFlows)
 	mux.HandleFunc("GET /api/mac/{mac}", s.macHistory)
 	mux.HandleFunc("GET /api/timeline/{ip}", s.timeline)
+	mux.HandleFunc("GET /api/audit", s.auditLog)
 	mux.HandleFunc("GET /api/alerts", s.alerts)
 	mux.HandleFunc("GET /api/alerts/counts", s.alertCounts)
 	mux.HandleFunc("POST /api/alerts/ack", s.ackAlerts)
@@ -324,6 +326,7 @@ func (s *Server) ipFlows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("format") == "csv" {
+		s.audit(r, "", "flows_exported", a.String(), fmt.Sprintf("%d flows", len(rows)), true)
 		writeCSV(w, a, rows)
 		return
 	}

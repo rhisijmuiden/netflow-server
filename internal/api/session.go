@@ -91,10 +91,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	token, sess, err := s.auth.Login(clientIP(r), strings.TrimSpace(req.Username), req.Password)
 	switch {
 	case errors.Is(err, auth.ErrLocked):
+		s.audit(r, req.Username, "login_failed", "", "locked", false)
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "locked"})
 		return
 	case errors.Is(err, auth.ErrInvalid):
 		s.log.Warn("login failed", "client", clientIP(r), "user", req.Username)
+		s.audit(r, req.Username, "login_failed", "", "", false)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid"})
 		return
 	case err != nil:
@@ -102,11 +104,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("login", "client", clientIP(r), "user", sess.User)
+	s.audit(r, sess.User, "login", "", "", true)
 	setSessionCookie(w, r, token, int(auth.SessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, sess)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	s.audit(r, "", "logout", "", "", true)
 	s.auth.Logout(sessionToken(r))
 	setSessionCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
@@ -134,11 +138,13 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, auth.ErrTooShort):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "too_short", "min": auth.MinPasswordLen})
 	case errors.Is(err, auth.ErrInvalid):
+		s.audit(r, "", "password_changed", "", "wrong current password", false)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "wrong_current"})
 	case err != nil:
 		s.fail(w, err)
 	default:
 		s.log.Info("password changed", "client", clientIP(r))
+		s.audit(r, "", "password_changed", "", "", true)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

@@ -69,6 +69,7 @@ export interface Contact {
 export interface Timeline {
   ip: string; from: string; to: string; contacts: Contact[]; more: boolean; alerts: Alert[]; devices: Binding[]; geo: Record<string, GeoInfo>
 }
+export interface AuditEntry { ts: string; user: string; client: string; action: string; target?: string; detail?: string; ok: boolean }
 export interface FeedStatus { id: string; name: string; url: string; severity: Severity; about: string; entries: number; updated?: string; error?: string }
 
 /** What the statistics look at: time range plus optional protocol and port. */
@@ -163,5 +164,6 @@ export const api = {
   testUnifi: (s: unknown) => send<UnifiStatus>('/api/settings/unifi/test', s),
   timeline: (ip: string, from: string, to: string) =>
     get<Timeline>(`/api/timeline/${encodeURIComponent(ip)}?${new URLSearchParams({ from, to })}`),
+  audit: (range: string, action: string) => get<AuditEntry[]>(`/api/audit?${new URLSearchParams(action ? { range, action } : { range })}`),
   flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }

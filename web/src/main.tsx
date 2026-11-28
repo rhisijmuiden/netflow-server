@@ -13,6 +13,7 @@ import { AlertsPage } from './pages/Alerts'
 import { MailPage } from './pages/Mail'
 import { SettingsPage } from './pages/Settings'
 import { TimelinePage } from './pages/Timeline'
+import { AuditPage } from './pages/Audit'
 import { ComingSoonPage } from './pages/ComingSoon'
 
 const router = createBrowserRouter([
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
       { path: 'exporters', element: <ExportersPage /> },
       { path: 'users', element: <ComingSoonPage feature="nav.users" /> },
       { path: 'mail', element: <MailPage /> },
+      { path: 'audit', element: <AuditPage /> },
       { path: 'backup', element: <ComingSoonPage feature="nav.backup" /> },
       { path: 'settings', element: <SettingsPage /> },
     ],

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -56,10 +57,12 @@ func (s *Server) saveNotify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.notify.Save(s.merge(req)); err != nil {
+		s.audit(r, "", "notify_saved", "", err.Error(), false)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	s.log.Info("notification settings saved")
+	s.audit(r, "", "notify_saved", "", fmt.Sprintf("email %v, webhook %v", req.Email.Enabled, req.Webhook.Enabled), true)
 	s.notifySettings(w, r)
 }
 
@@ -90,8 +93,10 @@ func (s *Server) testNotify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.audit(r, "", "notify_test", req.Channel, err.Error(), false)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
+	s.audit(r, "", "notify_test", req.Channel, "", true)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

@@ -8,7 +8,7 @@ import { InfoDialog } from './InfoDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { useAuth } from '../auth'
 import {
-  IconBackup, IconBell, IconExporters, IconInfo, IconKey, IconLogout, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
+  IconAudit, IconBackup, IconBell, IconExporters, IconInfo, IconKey, IconLogout, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
 } from './Icons'
 
 function Item({ to, icon, children, badge }: { to: string; icon: ReactNode; children: ReactNode; badge?: ReactNode }) {
@@ -79,6 +79,7 @@ export function Layout() {
         <Section>{t('nav.admin')}</Section>
         <Item to="/users" icon={<IconUsers />}>{t('nav.users')}</Item>
         <Item to="/mail" icon={<IconMail />}>{t('nav.mail')}</Item>
+        <Item to="/audit" icon={<IconAudit />}>{t('nav.audit')}</Item>
         <Item to="/backup" icon={<IconBackup />}>{t('nav.backup')}</Item>
         <Item to="/settings" icon={<IconSettings />}>{t('nav.settings')}</Item>
 
