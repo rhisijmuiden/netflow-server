@@ -62,6 +62,8 @@ type Engine struct {
 	// OnAlert, when set, is called with every batch of new alerts
 	// (used for e-mail and webhook notifications).
 	OnAlert func([]store.Alert)
+	// DeviceName, when set, names a MAC address (from UniFi).
+	DeviceName func(mac string) string
 
 	mu      sync.Mutex
 	recent  map[string]time.Time // dedupe key -> last alert
@@ -514,8 +516,15 @@ func (e *Engine) firstSeen(ctx context.Context, from, to time.Time) ([]store.Ale
 		}
 		add = append(add, store.KnownValue{Kind: "device", Value: m, Example: d.Addr.String(), FirstSeen: d.First})
 		if !learning {
+			label := m
+			name := ""
+			if e.DeviceName != nil {
+				if name = e.DeviceName(m); name != "" {
+					label = name + " (" + m + ")"
+				}
+			}
 			a := newAlert("new_device", "warning", "new_device:"+m,
-				fmt.Sprintf("New device %s on the network (%s)", m, d.Addr), map[string]any{"mac": m})
+				fmt.Sprintf("New device %s on the network (%s)", label, d.Addr), map[string]any{"mac": m, "name": name})
 			a.Src = d.Addr.String()
 			out = append(out, a)
 		}

@@ -20,7 +20,7 @@ export function MacHistoryPage() {
     <>
       <div className="flex flex-col">
         <h1 className="m-0 font-display text-[26px] font-semibold">{t('mac.title')}</h1>
-        <span className="text-muted text-[13px]">{mac ?? param}</span>
+        <span className="text-muted text-[13px]">{rep.data?.name ? `${rep.data.name} · ` : ''}{mac ?? param}</span>
       </div>
       <FilterBar filter={filter} onChange={setFilter} />
       {!mac && <p className="text-danger m-0">{t('mac.invalid')}</p>}

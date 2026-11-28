@@ -24,6 +24,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/intel"
 	"github.com/rhisijmuiden/netflow-server/internal/notify"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
+	"github.com/rhisijmuiden/netflow-server/internal/unifi"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 	"github.com/rhisijmuiden/netflow-server/internal/web"
 )
@@ -102,6 +103,11 @@ func run(cfgPath string, log *slog.Logger) error {
 		return err
 	}
 	go nt.Run(ctx)
+	ud, err := unifi.Open(cfg.StateDir, log)
+	if err != nil {
+		return err
+	}
+	go ud.Keep(ctx)
 	var det *detect.Engine
 	if cfg.Alerts.Enabled {
 		det = detect.New(st, gdb, tdb, detect.Settings{
@@ -110,6 +116,10 @@ func run(cfgPath string, log *slog.Logger) error {
 			LearningPeriod: time.Duration(cfg.Alerts.LearningDays) * 24 * time.Hour,
 		}, log)
 		det.OnAlert = nt.Notify
+		det.DeviceName = func(mac string) string {
+			n, _ := ud.ByMAC(mac)
+			return n.Name
+		}
 		go det.Run(ctx)
 	}
 
@@ -118,7 +128,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, Notify: nt, UI: web.FS()}, log),
+		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, Notify: nt, UniFi: ud, UI: web.FS()}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

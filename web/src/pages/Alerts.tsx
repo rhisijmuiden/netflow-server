@@ -50,7 +50,7 @@ function useTitle() {
     const feeds = Array.isArray(d.feeds) ? (d.feeds as string[]).join(', ') : ''
     const v = {
       src: a.src, dst: a.dst, port: a.port, feeds,
-      ports: d.ports, hosts: d.hosts, mac: d.mac, asn: d.asn, org: d.org ?? '',
+      ports: d.ports, hosts: d.hosts, mac: d.name ? `${d.name} (${d.mac})` : d.mac, asn: d.asn, org: d.org ?? '',
       country: typeof d.country === 'string' && d.country ? countryName(d.country, i18n.language) : '',
       interval: typeof d.interval_s === 'number' ? seconds(d.interval_s) : '',
       bytes: typeof d.bytes === 'number' ? bytes(d.bytes) : '',

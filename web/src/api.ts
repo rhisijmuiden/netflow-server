@@ -3,9 +3,9 @@ export type Range = '1h' | '24h' | '7d' | '30d'
 export interface Point { t: string; in: number; out: number }
 export interface Talker { src: string; dst: string; proto: number; port: number; bytes: number; packets: number; flows: number }
 export interface Binding { addr?: string; mac?: string; first_seen: string; last_seen: string; flows: number; bytes: number }
-export interface MacReport { mac: string; addresses: Binding[] | null; geo: Record<string, GeoInfo> }
+export interface MacReport { mac: string; name?: string; addresses: Binding[] | null; geo: Record<string, GeoInfo> }
 export interface Service { proto: number; port: number; bytes: number; packets: number; flows: number; hosts: number }
-export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string }
+export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string; mac?: string }
 export interface Share {
   key: string; name?: string; bytes: number; flows: number; hosts: number
   out_bytes?: number; in_bytes?: number; out_hosts?: number; in_hosts?: number
@@ -60,6 +60,8 @@ export interface NotifySettings {
   language: string; base_url: string
   has_password?: boolean; has_secret?: boolean; status?: Record<string, NotifyStatus>
 }
+export interface UnifiStatus { at: string; ok: boolean; error?: string; clients: number; devices: number; sites: number }
+export interface UnifiSettings { enabled: boolean; url: string; api_key?: string; skip_verify: boolean; has_key?: boolean; status?: UnifiStatus }
 export interface FeedStatus { id: string; name: string; url: string; severity: Severity; about: string; entries: number; updated?: string; error?: string }
 
 /** What the statistics look at: time range plus optional protocol and port. */
@@ -149,5 +151,8 @@ export const api = {
   notifySettings: () => get<NotifySettings>('/api/settings/notify'),
   saveNotify: (s: unknown) => put<NotifySettings>('/api/settings/notify', s),
   testNotify: (s: unknown) => send<{ ok: boolean }>('/api/settings/notify/test', s),
+  unifiSettings: () => get<UnifiSettings>('/api/settings/unifi'),
+  saveUnifi: (s: unknown) => put<UnifiSettings>('/api/settings/unifi', s),
+  testUnifi: (s: unknown) => send<UnifiStatus>('/api/settings/unifi/test', s),
   flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/notify"
 	"github.com/rhisijmuiden/netflow-server/internal/rdns"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
+	"github.com/rhisijmuiden/netflow-server/internal/unifi"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 )
 
@@ -35,6 +36,7 @@ type Server struct {
 	intel   *intel.DB
 	det     *detect.Engine
 	notify  *notify.Notifier
+	unifi   *unifi.Directory
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
@@ -49,12 +51,13 @@ type Deps struct {
 	Intel     *intel.DB
 	Detect    *detect.Engine
 	Notify    *notify.Notifier
+	UniFi     *unifi.Directory
 	UI        fs.FS
 }
 
 // New creates the HTTP handler.
 func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect, notify: d.Notify,
+	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect, notify: d.Notify, unifi: d.UniFi,
 		names: rdns.New(), ui: d.UI, log: log, started: time.Now()}
 	ui := d.UI
 	mux := http.NewServeMux()
@@ -76,6 +79,9 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/settings/notify", s.notifySettings)
 	mux.HandleFunc("PUT /api/settings/notify", s.saveNotify)
 	mux.HandleFunc("POST /api/settings/notify/test", s.testNotify)
+	mux.HandleFunc("GET /api/settings/unifi", s.unifiSettings)
+	mux.HandleFunc("PUT /api/settings/unifi", s.saveUnifi)
+	mux.HandleFunc("POST /api/settings/unifi/test", s.testUnifi)
 	mux.Handle("/", spa(ui))
 	return securityHeaders(s.requireSession(mux))
 }
@@ -360,9 +366,13 @@ func (s *Server) macHistory(w http.ResponseWriter, r *http.Request) {
 	for i, b := range list {
 		addrs[i] = b.Addr
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"mac":       store.FormatMAC(mac),
 		"addresses": list,
 		"geo":       s.geoFor(addrs...),
-	})
+	}
+	if n, ok := s.unifi.ByMAC(store.FormatMAC(mac)); ok {
+		out["name"] = n.Name
+	}
+	writeJSON(w, http.StatusOK, out)
 }

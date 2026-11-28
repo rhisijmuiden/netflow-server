@@ -263,5 +263,21 @@
   "mail.hookSent": "Testbericht afgeleverd.",
   "mail.lastOk": "Laatst verstuurd {{date}} ({{n}} alerts)",
   "mail.lastFail": "Mislukt {{date}}: {{err}}",
-  "mail.save": "Instellingen opslaan"
+  "mail.save": "Instellingen opslaan",
+  "settings.title": "Instellingen",
+  "settings.subtitle": "Koppelingen met andere systemen.",
+  "settings.unifi": "UniFi-apparaatnamen",
+  "settings.unifiHint": "Leest elke 5 minuten de namen van clients en UniFi-apparaten uit je console, zodat je 'TV woonkamer' ziet in plaats van 10.10.20.15. Alleen-lezen: er wordt niets in UniFi veranderd.",
+  "settings.unifiStep1": "Open in UniFi Network Settings › Control Plane › Integrations.",
+  "settings.unifiStep2": "Maak een API-key aan (bijvoorbeeld 'Netflow Server') en kopieer hem.",
+  "settings.unifiStep3": "Plak hem hieronder met het adres van je console en klik op Verbinding testen.",
+  "settings.unifiUrl": "Adres van de console",
+  "settings.unifiUrlHint": "De UDM of Cloud Key, bijvoorbeeld https://10.10.4.254",
+  "settings.unifiKey": "API-key",
+  "settings.unifiKeyKept": "Er is een key opgeslagen. Laat leeg om hem te houden.",
+  "settings.unifiSkipVerify": "Zelfondertekend certificaat van de console accepteren",
+  "settings.testConnection": "Verbinding testen",
+  "settings.testing": "Testen…",
+  "settings.unifiOk": "Verbonden: {{clients}} clients en {{devices}} UniFi-apparaten gevonden.",
+  "settings.unifiLast": "Laatste synchronisatie {{date}}: {{clients}} clients, {{devices}} apparaten"
 }

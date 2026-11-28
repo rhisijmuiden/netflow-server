@@ -17,6 +17,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
 - Country and network owner for every public address, from the free DB-IP Lite databases (downloaded monthly into `/var/lib/netflow-server/geoip`; turn off with `geoip: {enabled: false}`)
 - Host names via reverse DNS next to addresses (on a UniFi network this also names local devices)
+- UniFi device names: with a read-only UniFi Integration API key (Settings) the names of clients and UniFi devices replace bare local addresses everywhere, synced every 5 minutes
 - Device history: search a MAC address to see which IP addresses the device used and when
 - Alerts (detection only, nothing is blocked):
   - threat intelligence: traffic with addresses on abuse.ch Feodo Tracker, Spamhaus DROP and Emerging Threats compromised-IP lists (refreshed every 6 hours into `/var/lib/netflow-server/intel`)

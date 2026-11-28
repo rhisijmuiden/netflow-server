@@ -263,5 +263,21 @@
   "mail.hookSent": "Test message delivered.",
   "mail.lastOk": "Last sent {{date}} ({{n}} alerts)",
   "mail.lastFail": "Failed {{date}}: {{err}}",
-  "mail.save": "Save settings"
+  "mail.save": "Save settings",
+  "settings.title": "Settings",
+  "settings.subtitle": "Connections to other systems.",
+  "settings.unifi": "UniFi device names",
+  "settings.unifiHint": "Reads the names of clients and UniFi devices from your console every 5 minutes, so you see 'Living room TV' instead of 10.10.20.15. Read-only: nothing is changed in UniFi.",
+  "settings.unifiStep1": "In UniFi Network open Settings › Control Plane › Integrations.",
+  "settings.unifiStep2": "Create an API key (for example 'Netflow Server') and copy it.",
+  "settings.unifiStep3": "Paste it below with the address of your console and press Test connection.",
+  "settings.unifiUrl": "Console address",
+  "settings.unifiUrlHint": "The UDM or Cloud Key, for example https://10.10.4.254",
+  "settings.unifiKey": "API key",
+  "settings.unifiKeyKept": "A key is saved. Leave empty to keep it.",
+  "settings.unifiSkipVerify": "Accept the console's self-signed certificate",
+  "settings.testConnection": "Test connection",
+  "settings.testing": "Testing…",
+  "settings.unifiOk": "Connected: {{clients}} clients and {{devices}} UniFi devices found.",
+  "settings.unifiLast": "Last sync {{date}}: {{clients}} clients, {{devices}} devices"
 }
