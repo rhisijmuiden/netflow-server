@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/miekg/dns"
@@ -241,34 +242,102 @@ func (l *Logger) restart(ctx context.Context) error {
 	}
 
 	h := dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) { l.handle(w, r, s.Upstreams) })
-	udp := &dns.Server{Addr: s.Listen, Net: "udp", Handler: h, ReusePort: true}
-	tcp := &dns.Server{Addr: s.Listen, Net: "tcp", Handler: h, ReusePort: true}
+	stop, err := serve(s.Listen, h)
+	if err != nil && isWildcard(s.Listen) && errors.Is(err, syscall.EADDRINUSE) {
+		// systemd-resolved holds 127.0.0.53:53 on most Debian systems, which
+		// blocks a wildcard bind; listen on every other address instead.
+		var addrs []string
+		addrs, err = localAddrs(s.Listen)
+		if err == nil {
+			stop, err = serveAll(addrs, h)
+		}
+	}
+	if err != nil {
+		msg := fmt.Sprintf("cannot listen on %s: %v", s.Listen, err)
+		l.mu.Lock()
+		l.status = Status{Error: msg}
+		l.mu.Unlock()
+		return errors.New(msg)
+	}
+	l.mu.Lock()
+	l.status = Status{Running: true, Since: time.Now().UTC()}
+	l.stop = stop
+	l.mu.Unlock()
+	l.log.Info("dnslog: forwarding DNS", "listen", s.Listen, "upstreams", s.Upstreams)
+	return nil
+}
+
+func isWildcard(listen string) bool {
+	host, _, _ := net.SplitHostPort(listen)
+	return host == "" || host == "0.0.0.0" || host == "::"
+}
+
+// localAddrs lists host:port for every non-loopback, non-link-local address.
+func localAddrs(listen string) ([]string, error) {
+	_, port, _ := net.SplitHostPort(listen)
+	ifas, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, ia := range ifas {
+		pfx, err := netip.ParsePrefix(ia.String())
+		if err != nil {
+			continue
+		}
+		a := pfx.Addr()
+		if a.IsLoopback() || a.IsLinkLocalUnicast() {
+			continue
+		}
+		out = append(out, net.JoinHostPort(a.String(), port))
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no network address to listen on")
+	}
+	return out, nil
+}
+
+func serveAll(addrs []string, h dns.Handler) (func(), error) {
+	var stops []func()
+	all := func() {
+		for _, f := range stops {
+			f()
+		}
+	}
+	for _, a := range addrs {
+		stop, err := serve(a, h)
+		if err != nil {
+			all()
+			return nil, err
+		}
+		stops = append(stops, stop)
+	}
+	return all, nil
+}
+
+// serve starts a UDP and a TCP server on addr.
+func serve(addr string, h dns.Handler) (func(), error) {
+	udp := &dns.Server{Addr: addr, Net: "udp", Handler: h}
+	tcp := &dns.Server{Addr: addr, Net: "tcp", Handler: h}
 	errc := make(chan error, 2)
 	started := make(chan struct{}, 2)
 	udp.NotifyStartedFunc = func() { started <- struct{}{} }
 	tcp.NotifyStartedFunc = func() { started <- struct{}{} }
 	go func() { errc <- udp.ListenAndServe() }()
 	go func() { errc <- tcp.ListenAndServe() }()
+	stop := func() { _ = udp.Shutdown(); _ = tcp.Shutdown() }
 	for i := 0; i < 2; i++ {
 		select {
 		case <-started:
 		case err := <-errc:
-			_ = udp.Shutdown()
-			_ = tcp.Shutdown()
-			msg := fmt.Sprintf("cannot listen on %s: %v", s.Listen, err)
-			l.mu.Lock()
-			l.status = Status{Error: msg}
-			l.mu.Unlock()
-			return errors.New(msg)
+			stop()
+			return nil, err
 		case <-time.After(5 * time.Second):
+			stop()
+			return nil, fmt.Errorf("listen on %s timed out", addr)
 		}
 	}
-	l.mu.Lock()
-	l.status = Status{Running: true, Since: time.Now().UTC()}
-	l.stop = func() { _ = udp.Shutdown(); _ = tcp.Shutdown() }
-	l.mu.Unlock()
-	l.log.Info("dnslog: forwarding DNS", "listen", s.Listen, "upstreams", s.Upstreams)
-	return nil
+	return stop, nil
 }
 
 func (l *Logger) handle(w dns.ResponseWriter, r *dns.Msg, ups []string) {
