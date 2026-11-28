@@ -28,8 +28,38 @@ export interface Info {
   retention_days: number
 }
 
+export interface Session { user: string; must_change: boolean }
+
+/** Fired when the API says the session is gone, so the app shows the login page. */
+export const LOGGED_OUT = 'nfs:logged-out'
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) {
+    super(code)
+  }
+}
+
+async function send<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  if (!res.ok) {
+    let code = `${res.status}`
+    try {
+      code = (await res.json())?.error ?? code
+    } catch {
+      /* not json */
+    }
+    throw new ApiError(res.status, code)
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: { Accept: 'application/json' } })
+  if (res.status === 401) window.dispatchEvent(new Event(LOGGED_OUT))
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
     try {
@@ -44,6 +74,10 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  me: () => get<Session | null>('/api/auth/me'),
+  login: (username: string, password: string) => send<Session>('/api/auth/login', { username, password }),
+  logout: () => send<void>('/api/auth/logout'),
+  changePassword: (current: string, next: string) => send<void>('/api/auth/password', { current, new: next }),
   info: () => get<Info>('/api/info'),
   overview: (r: Range) => get<Overview>(`/api/overview?range=${r}`),
   exporters: () => get<Exporter[]>('/api/exporters'),

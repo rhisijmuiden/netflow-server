@@ -14,6 +14,9 @@ type Config struct {
 	// Channel is the update channel: "production" (branch main) or "test" (branch test).
 	Channel string `yaml:"channel"`
 
+	// StateDir holds runtime state such as the admin password hash.
+	StateDir string `yaml:"state_dir"`
+
 	Collector struct {
 		// Listen is the UDP address for NetFlow v5/v9 and IPFIX, e.g. ":2055".
 		Listen string `yaml:"listen"`
@@ -23,8 +26,8 @@ type Config struct {
 
 	HTTP struct {
 		Listen string `yaml:"listen"`
-		// AdminUser / AdminPassword protect the web UI and API (HTTP basic auth)
-		// until full user management lands.
+		// AdminUser / AdminPassword are the first login. After the first login the
+		// UI asks for a new password, which is stored in StateDir and replaces this one.
 		AdminUser     string `yaml:"admin_user"`
 		AdminPassword string `yaml:"admin_password"`
 	} `yaml:"http"`
@@ -48,6 +51,7 @@ type Config struct {
 func Default() Config {
 	var c Config
 	c.Channel = "production"
+	c.StateDir = "/var/lib/netflow-server"
 	c.Collector.Listen = ":2055"
 	c.Collector.Workers = 4
 	c.HTTP.Listen = ":8080"

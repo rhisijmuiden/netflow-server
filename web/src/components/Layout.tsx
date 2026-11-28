@@ -5,8 +5,10 @@ import { setLanguage } from '../i18n'
 import { useAsync, useTheme } from '../hooks'
 import { api } from '../api'
 import { InfoDialog } from './InfoDialog'
+import { PasswordDialog } from './PasswordDialog'
+import { useAuth } from '../auth'
 import {
-  IconBackup, IconExporters, IconInfo, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
+  IconBackup, IconExporters, IconInfo, IconKey, IconLogout, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
 } from './Icons'
 
 function Item({ to, icon, children }: { to: string; icon: ReactNode; children: ReactNode }) {
@@ -34,6 +36,8 @@ export function Layout() {
   const { t, i18n } = useTranslation()
   const [theme, setTheme] = useTheme()
   const [infoOpen, setInfoOpen] = useState(false)
+  const [pwOpen, setPwOpen] = useState(false)
+  const { session, logout } = useAuth()
   const info = useAsync(() => api.info(), [])
 
   return (
@@ -75,6 +79,19 @@ export function Layout() {
           </button>
         </div>
 
+        <div className="flex items-center gap-1 px-1 pb-2">
+          <span className="grid place-items-center h-8 w-8 rounded-full bg-surface-2 text-accent font-semibold text-[13px] uppercase shrink-0" aria-hidden="true">
+            {session.user.slice(0, 1)}
+          </span>
+          <span className="grow min-w-0 truncate text-[13px] text-soft px-1" title={t('auth.signedInAs', { user: session.user })}>{session.user}</span>
+          <button type="button" className="btn !min-h-10 !px-2.5" aria-label={t('auth.changePassword')} title={t('auth.changePassword')} onClick={() => setPwOpen(true)}>
+            <IconKey />
+          </button>
+          <button type="button" className="btn !min-h-10 !px-2.5" aria-label={t('auth.logout')} title={t('auth.logout')} onClick={logout}>
+            <IconLogout />
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => setInfoOpen(true)}
@@ -95,6 +112,7 @@ export function Layout() {
       </main>
 
       {infoOpen && <InfoDialog onClose={() => setInfoOpen(false)} />}
+      {pwOpen && <PasswordDialog onClose={() => setPwOpen(false)} />}
     </div>
   )
 }

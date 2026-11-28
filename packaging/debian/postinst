@@ -14,6 +14,7 @@ if [ "$1" = "configure" ]; then
 # Netflow Server configuration. Restart after changes:
 #   sudo systemctl restart netflow-server
 channel: production          # production (branch main) or test (branch test)
+state_dir: /var/lib/netflow-server
 
 collector:
   listen: ":2055"            # UDP port for NetFlow v5/v9 and IPFIX (UniFi default)
@@ -22,7 +23,7 @@ collector:
 http:
   listen: ":8080"
   admin_user: admin
-  admin_password: "$PASS"
+  admin_password: "$PASS"     # first login only; the UI then asks for a new password
 
 clickhouse:
   addr: "127.0.0.1:9000"
@@ -31,7 +32,8 @@ clickhouse:
   password: ""
   retention_days: 30         # raw flows; per-minute totals are kept 1 year
 CONF
-        echo "Netflow Server: web UI user 'admin', password '$PASS' (stored in $CONF)"
+        echo "Netflow Server: first login with user 'admin', password '$PASS' (stored in $CONF)."
+        echo "You will be asked to choose a new password after logging in."
     fi
     chown root:netflow "$CONF"
     chmod 0640 "$CONF"

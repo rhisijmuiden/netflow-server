@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rhisijmuiden/netflow-server/internal/api"
+	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
@@ -55,6 +56,14 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	log.Info("starting", "version", version.Version, "channel", cfg.Channel)
 
+	am, err := auth.New(cfg.StateDir, cfg.HTTP.AdminUser, cfg.HTTP.AdminPassword)
+	if err != nil {
+		return err
+	}
+	if !am.Enabled() {
+		log.Warn("no admin password configured: the web UI is open to everyone")
+	}
+
 	st, err := openStore(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -78,7 +87,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, col, st, web.FS(), log),
+		Handler:           api.New(cfg, col, st, am, web.FS(), log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

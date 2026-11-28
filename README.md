@@ -14,6 +14,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - Overview with traffic graph and top talkers
 - IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
 - Exporters page with live packet, flow and error counters
+- Login page with session cookie, forced password change on first login, lockout after 5 failed attempts
 - English and Dutch UI, dark and light theme, Info dialog with version and channel
 
 Planned (see the roadmap): users and roles, SMTP mail settings and alerts, full and
@@ -33,7 +34,13 @@ package. The admin password is generated on first install:
 sudo grep admin_password /etc/netflow-server/config.yaml
 ```
 
-Open `http://<server-ip>:8080` and sign in as `admin`.
+Open `http://<server-ip>:8080` and sign in as `admin` with that password. On the first
+login the UI asks you to choose your own password; it is stored as a bcrypt hash in
+`/var/lib/netflow-server/auth.json` and the config password stops working. Change it later
+with the key icon at the bottom of the menu.
+
+Forgot the password? Delete `/var/lib/netflow-server/auth.json` and run
+`sudo systemctl restart netflow-server`: the password from `config.yaml` works again.
 
 ## Configure the UniFi gateway
 
@@ -55,6 +62,7 @@ Flows show up within a minute on the **Exporters** page.
 
 ```yaml
 channel: production          # production or test
+state_dir: /var/lib/netflow-server
 collector:
   listen: ":2055"
   workers: 4

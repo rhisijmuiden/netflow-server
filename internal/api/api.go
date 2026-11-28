@@ -2,7 +2,6 @@
 package api
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
@@ -24,23 +24,28 @@ type Server struct {
 	cfg     config.Config
 	col     *collector.Collector
 	st      *store.Store
+	auth    *auth.Manager
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
 }
 
 // New creates the HTTP handler.
-func New(cfg config.Config, col *collector.Collector, st *store.Store, ui fs.FS, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: col, st: st, ui: ui, log: log, started: time.Now()}
+func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.Manager, ui fs.FS, log *slog.Logger) http.Handler {
+	s := &Server{cfg: cfg, col: col, st: st, auth: am, ui: ui, log: log, started: time.Now()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/auth/me", s.me)
+	mux.HandleFunc("POST /api/auth/password", s.changePassword)
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/overview", s.overview)
 	mux.HandleFunc("GET /api/exporters", s.exporters)
 	mux.HandleFunc("GET /api/ip/{ip}", s.ip)
 	mux.HandleFunc("GET /api/ip/{ip}/flows", s.ipFlows)
 	mux.Handle("/", spa(ui))
-	return s.auth(securityHeaders(mux))
+	return securityHeaders(s.requireSession(mux))
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -48,24 +53,8 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// auth protects everything except /api/health with HTTP basic auth.
-func (s *Server) auth(next http.Handler) http.Handler {
-	user := []byte(s.cfg.HTTP.AdminUser)
-	pass := []byte(s.cfg.HTTP.AdminPassword)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" || len(pass) == 0 {
-			next.ServeHTTP(w, r)
-			return
-		}
-		u, p, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(u), user) != 1 || subtle.ConstantTimeCompare([]byte(p), pass) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Netflow Server", charset="UTF-8"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)
 	})

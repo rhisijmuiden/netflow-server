@@ -17,6 +17,8 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadOnlyPaths=/etc/netflow-server
+StateDirectory=netflow-server
+StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target
