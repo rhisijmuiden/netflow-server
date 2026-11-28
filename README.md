@@ -1,0 +1,90 @@
+# Netflow Server
+
+A NetFlow v5/v9 and IPFIX collector and traffic analyzer, built for UniFi gateways
+(UDM-Pro, UDM Beast) and running natively on Debian 13. Look up any IP address and see
+what it did on the network: who it talked to, which protocols and ports, how much
+traffic, and when, with a visual connection map.
+
+It is an analyzer and logging machine. It does not block traffic.
+
+## Features (v0.1)
+
+- IPFIX (v10), NetFlow v9 and v5 listener on UDP 2055, with templates kept per exporter
+- Flows stored in ClickHouse, raw flows kept for 30 days (configurable), 1-minute rollups for a year
+- Overview with traffic graph and top talkers
+- IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
+- Exporters page with live packet, flow and error counters
+- English and Dutch UI, dark and light theme, Info dialog with version and channel
+
+Planned (see the roadmap): users and roles, SMTP mail settings and alerts, full and
+incremental backups to FTP/FTPS/SCP with restore, update from the UI with a
+production and a test channel.
+
+## Install on Debian 13
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rhisijmuiden/netflow-server/main/scripts/install.sh | sudo sh
+```
+
+This installs ClickHouse from its official repository and the latest `netflow-server`
+package. The admin password is generated on first install:
+
+```sh
+sudo grep admin_password /etc/netflow-server/config.yaml
+```
+
+Open `http://<server-ip>:8080` and sign in as `admin`.
+
+## Configure the UniFi gateway
+
+In UniFi Network go to **Settings → Traffic Logging (or Insights) → NetFlow** and set:
+
+| Setting   | Value                     |
+|-----------|---------------------------|
+| Server IP | the IP of this server     |
+| Port      | 2055                      |
+| Version   | IPFIX (v10)               |
+
+Flows show up within a minute on the **Exporters** page.
+
+## Configuration
+
+`/etc/netflow-server/config.yaml`:
+
+```yaml
+channel: production          # production or test
+collector:
+  listen: ":2055"
+  workers: 4
+http:
+  listen: ":8080"
+  admin_user: admin
+  admin_password: "..."
+clickhouse:
+  addr: 127.0.0.1:9000
+  database: netflow
+  username: default
+  password: ""
+  retention_days: 30
+```
+
+Restart with `sudo systemctl restart netflow-server`. Logs: `journalctl -u netflow-server -f`.
+
+## Development
+
+Requirements: Go 1.26, Node.js 22.
+
+```sh
+make test         # go vet, go test, TypeScript check
+make deb          # builds web UI, binary and dist/netflow-server_<version>_<arch>.deb
+cd web && npm run dev   # UI dev server, proxies /api to 127.0.0.1:8080
+```
+
+Branches: `main` is production, `test` is the test channel. Tags `v*` publish a release
+with the `.deb`.
+
+House style: see [branding/](branding/README.md).
+
+---
+
+*Nederlands:* de interface is volledig in het Nederlands beschikbaar (taalknop linksonder).

@@ -1,0 +1,33 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import './styles.css'
+import './i18n'
+import { Layout } from './components/Layout'
+import { OverviewPage } from './pages/Overview'
+import { IpLookupPage } from './pages/IpLookup'
+import { ExportersPage } from './pages/Exporters'
+import { ComingSoonPage } from './pages/ComingSoon'
+
+const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+      { index: true, element: <OverviewPage /> },
+      { path: 'ip', element: <IpLookupPage /> },
+      { path: 'ip/:ip', element: <IpLookupPage /> },
+      { path: 'exporters', element: <ExportersPage /> },
+      { path: 'users', element: <ComingSoonPage feature="nav.users" /> },
+      { path: 'mail', element: <ComingSoonPage feature="nav.mail" /> },
+      { path: 'backup', element: <ComingSoonPage feature="nav.backup" /> },
+      { path: 'settings', element: <ComingSoonPage feature="nav.settings" /> },
+    ],
+  },
+])
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+)

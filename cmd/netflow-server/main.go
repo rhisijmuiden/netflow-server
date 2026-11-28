@@ -1,0 +1,128 @@
+// Command netflow-server collects NetFlow/IPFIX (e.g. from UniFi gateways),
+// stores the flows in ClickHouse and serves the analysis web UI.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/rhisijmuiden/netflow-server/internal/api"
+	"github.com/rhisijmuiden/netflow-server/internal/collector"
+	"github.com/rhisijmuiden/netflow-server/internal/config"
+	"github.com/rhisijmuiden/netflow-server/internal/store"
+	"github.com/rhisijmuiden/netflow-server/internal/version"
+	"github.com/rhisijmuiden/netflow-server/internal/web"
+)
+
+func main() {
+	cfgPath := flag.String("config", "/etc/netflow-server/config.yaml", "path to the configuration file")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	debug := flag.Bool("debug", false, "verbose logging")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("netflow-server %s (%s, %s)\n", version.Version, version.Commit, version.Date)
+		return
+	}
+
+	level := slog.LevelInfo
+	if *debug {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	if err := run(*cfgPath, log); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfgPath string, log *slog.Logger) error {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	log.Info("starting", "version", version.Version, "channel", cfg.Channel)
+
+	st, err := openStore(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	flows := make(chan collector.Flow, 100000)
+	col, err := collector.New(cfg.Collector.Listen, cfg.Collector.Workers, flows, log)
+	if err != nil {
+		return err
+	}
+
+	writerDone := make(chan struct{})
+	go func() {
+		st.Writer(ctx, flows, cfg.BatchSize, cfg.FlushInterval)
+		close(writerDone)
+	}()
+
+	colErr := make(chan error, 1)
+	go func() { colErr <- col.Run(ctx) }()
+
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Listen,
+		Handler:           api.New(cfg, col, st, web.FS(), log),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	httpErr := make(chan error, 1)
+	go func() {
+		log.Info("http listening", "addr", cfg.HTTP.Listen)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			httpErr <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-colErr:
+		if err != nil {
+			return fmt.Errorf("collector: %w", err)
+		}
+	case err := <-httpErr:
+		return fmt.Errorf("http: %w", err)
+	}
+
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+	<-writerDone
+	return nil
+}
+
+// openStore retries for a while so the service survives ClickHouse starting
+// after us at boot.
+func openStore(ctx context.Context, cfg config.Config, log *slog.Logger) (*store.Store, error) {
+	var lastErr error
+	for i := 0; i < 30; i++ {
+		st, err := store.Open(ctx, cfg, log)
+		if err == nil {
+			return st, nil
+		}
+		lastErr = err
+		log.Warn("clickhouse not ready, retrying", "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return nil, lastErr
+}

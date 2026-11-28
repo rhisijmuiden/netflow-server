@@ -1,0 +1,93 @@
+// Package config loads the Netflow Server configuration file.
+package config
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config is the on-disk configuration (/etc/netflow-server/config.yaml).
+type Config struct {
+	// Channel is the update channel: "production" (branch main) or "test" (branch test).
+	Channel string `yaml:"channel"`
+
+	Collector struct {
+		// Listen is the UDP address for NetFlow v5/v9 and IPFIX, e.g. ":2055".
+		Listen string `yaml:"listen"`
+		// Workers decode packets in parallel.
+		Workers int `yaml:"workers"`
+	} `yaml:"collector"`
+
+	HTTP struct {
+		Listen string `yaml:"listen"`
+		// AdminUser / AdminPassword protect the web UI and API (HTTP basic auth)
+		// until full user management lands.
+		AdminUser     string `yaml:"admin_user"`
+		AdminPassword string `yaml:"admin_password"`
+	} `yaml:"http"`
+
+	ClickHouse struct {
+		Addr     string `yaml:"addr"`
+		Database string `yaml:"database"`
+		Username string `yaml:"username"`
+		Password string `yaml:"password"`
+		// RetentionDays is how long raw flows are kept.
+		RetentionDays int `yaml:"retention_days"`
+	} `yaml:"clickhouse"`
+
+	// FlushInterval controls how often batches are written to ClickHouse.
+	FlushInterval time.Duration `yaml:"flush_interval"`
+	// BatchSize is the maximum number of flows per insert.
+	BatchSize int `yaml:"batch_size"`
+}
+
+// Default returns a configuration with sane defaults.
+func Default() Config {
+	var c Config
+	c.Channel = "production"
+	c.Collector.Listen = ":2055"
+	c.Collector.Workers = 4
+	c.HTTP.Listen = ":8080"
+	c.HTTP.AdminUser = "admin"
+	c.ClickHouse.Addr = "127.0.0.1:9000"
+	c.ClickHouse.Database = "netflow"
+	c.ClickHouse.Username = "default"
+	c.ClickHouse.RetentionDays = 30
+	c.FlushInterval = 2 * time.Second
+	c.BatchSize = 5000
+	return c
+}
+
+// Load reads path on top of the defaults. A missing file is not an error.
+func Load(path string) (Config, error) {
+	c := Default()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return c, nil
+		}
+		return c, err
+	}
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return c, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if c.Channel != "production" && c.Channel != "test" {
+		return c, fmt.Errorf("channel must be production or test, got %q", c.Channel)
+	}
+	if c.ClickHouse.RetentionDays <= 0 {
+		c.ClickHouse.RetentionDays = 30
+	}
+	if c.Collector.Workers <= 0 {
+		c.Collector.Workers = 1
+	}
+	if c.BatchSize <= 0 {
+		c.BatchSize = 5000
+	}
+	if c.FlushInterval <= 0 {
+		c.FlushInterval = 2 * time.Second
+	}
+	return c, nil
+}

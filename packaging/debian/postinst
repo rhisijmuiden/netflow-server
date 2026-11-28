@@ -1,0 +1,45 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    if ! getent passwd netflow >/dev/null; then
+        adduser --system --group --no-create-home --home /nonexistent netflow >/dev/null
+    fi
+
+    CONF=/etc/netflow-server/config.yaml
+    mkdir -p /etc/netflow-server
+    if [ ! -f "$CONF" ]; then
+        PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20)
+        cat > "$CONF" <<CONF
+# Netflow Server configuration. Restart after changes:
+#   sudo systemctl restart netflow-server
+channel: production          # production (branch main) or test (branch test)
+
+collector:
+  listen: ":2055"            # UDP port for NetFlow v5/v9 and IPFIX (UniFi default)
+  workers: 4
+
+http:
+  listen: ":8080"
+  admin_user: admin
+  admin_password: "$PASS"
+
+clickhouse:
+  addr: "127.0.0.1:9000"
+  database: netflow
+  username: default
+  password: ""
+  retention_days: 30         # raw flows; per-minute totals are kept 1 year
+CONF
+        echo "Netflow Server: web UI user 'admin', password '$PASS' (stored in $CONF)"
+    fi
+    chown root:netflow "$CONF"
+    chmod 0640 "$CONF"
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable netflow-server.service >/dev/null 2>&1 || true
+        systemctl restart netflow-server.service || true
+    fi
+fi
+exit 0

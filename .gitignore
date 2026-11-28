@@ -1,0 +1,7 @@
+/dist/
+node_modules/
+/internal/web/dist/*
+!/internal/web/dist/index.html
+*.log
+.env
+*.tsbuildinfo

@@ -1,0 +1,100 @@
+import { useState, type ReactNode } from 'react'
+import { NavLink, Outlet } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { setLanguage } from '../i18n'
+import { useAsync, useTheme } from '../hooks'
+import { api } from '../api'
+import { InfoDialog } from './InfoDialog'
+import {
+  IconBackup, IconExporters, IconInfo, IconMail, IconMoon, IconOverview, IconSearch, IconSettings, IconSun, IconUsers, Logo,
+} from './Icons'
+
+function Item({ to, icon, children }: { to: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      className={({ isActive }) =>
+        `flex items-center gap-3 min-h-10 px-3 rounded-lg no-underline ${
+          isActive ? 'bg-surface-2 text-fg font-medium [&_svg]:text-accent' : 'text-soft hover:text-fg'
+        }`
+      }
+    >
+      {icon}
+      <span>{children}</span>
+    </NavLink>
+  )
+}
+
+function Section({ children }: { children: ReactNode }) {
+  return <span className="text-[11px] font-semibold tracking-wider uppercase text-muted px-3 pt-4 pb-1">{children}</span>
+}
+
+export function Layout() {
+  const { t, i18n } = useTranslation()
+  const [theme, setTheme] = useTheme()
+  const [infoOpen, setInfoOpen] = useState(false)
+  const info = useAsync(() => api.info(), [])
+
+  return (
+    <div className="min-h-screen flex flex-wrap">
+      <nav aria-label="Main menu" className="flex-[1_1_248px] max-w-full lg:max-w-[272px] box-border bg-sidebar border-r border-line p-4 flex flex-col gap-1">
+        <div className="flex items-center gap-2.5 px-2 pb-4">
+          <Logo />
+          <div className="flex flex-col">
+            <span className="font-display font-bold text-[17px]">Netflow Server</span>
+            <span className="text-[11px] text-muted">{t('brand.tagline')}</span>
+          </div>
+        </div>
+
+        <Section>{t('nav.monitoring')}</Section>
+        <Item to="/" icon={<IconOverview />}>{t('nav.overview')}</Item>
+        <Item to="/ip" icon={<IconSearch />}>{t('nav.ipLookup')}</Item>
+        <Item to="/exporters" icon={<IconExporters />}>{t('nav.exporters')}</Item>
+
+        <Section>{t('nav.admin')}</Section>
+        <Item to="/users" icon={<IconUsers />}>{t('nav.users')}</Item>
+        <Item to="/mail" icon={<IconMail />}>{t('nav.mail')}</Item>
+        <Item to="/backup" icon={<IconBackup />}>{t('nav.backup')}</Item>
+        <Item to="/settings" icon={<IconSettings />}>{t('nav.settings')}</Item>
+
+        <div className="grow min-h-6" />
+
+        <div className="flex items-center gap-2 px-1 pb-2">
+          <div className="seg" role="group" aria-label={t('lang.label')}>
+            <button type="button" aria-pressed={i18n.language === 'en'} onClick={() => setLanguage('en')}>EN</button>
+            <button type="button" aria-pressed={i18n.language === 'nl'} onClick={() => setLanguage('nl')}>NL</button>
+          </div>
+          <button
+            type="button"
+            className="btn !min-h-10 !px-2.5"
+            aria-label={t('theme.toggle')}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? <IconSun /> : <IconMoon />}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setInfoOpen(true)}
+          className="flex items-center gap-3 min-h-13 px-3 py-2 rounded-[10px] border border-line bg-surface text-fg text-left cursor-pointer"
+        >
+          <IconInfo className="text-accent" />
+          <span className="flex flex-col grow">
+            <span className="font-semibold text-[13px]">{t('nav.info')}</span>
+            <span className="text-[11px] text-muted">
+              {info.data ? `v${info.data.version} · ${info.data.channel === 'test' ? 'Test' : 'Production'}` : '…'}
+            </span>
+          </span>
+        </button>
+      </nav>
+
+      <main className="flex-[999_1_560px] min-w-0 box-border px-4 sm:px-8 py-6 flex flex-col gap-5">
+        <Outlet />
+      </main>
+
+      {infoOpen && <InfoDialog onClose={() => setInfoOpen(false)} />}
+    </div>
+  )
+}
