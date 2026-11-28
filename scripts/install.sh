@@ -22,7 +22,17 @@ if ! command -v clickhouse-server >/dev/null 2>&1; then
   echo "deb [signed-by=/usr/share/keyrings/clickhouse-keyring.gpg arch=$(dpkg --print-architecture)] https://packages.clickhouse.com/deb stable main" \
     > /etc/apt/sources.list.d/clickhouse.list
   apt-get update -q
-  apt-get install -y -q clickhouse-server clickhouse-client
+  if grep -qw avx2 /proc/cpuinfo; then
+    apt-get install -y -q clickhouse-server clickhouse-client
+  else
+    # ClickHouse 26.8 and newer need AVX2 (x86-64-v3). On older CPUs, such as
+    # Xeon E5 v2, or VMs with a generic CPU type, stay on the 26.3 LTS line.
+    V=$(apt-cache madison clickhouse-server | awk '{print $3}' | grep '^26\.3\.' | sort -V | tail -n1)
+    [ -n "$V" ] || { echo "No ClickHouse 26.3 LTS package found." >&2; exit 1; }
+    echo "    CPU has no AVX2: installing ClickHouse $V (LTS) and holding it"
+    apt-get install -y -q --allow-downgrades "clickhouse-server=$V" "clickhouse-client=$V" "clickhouse-common-static=$V"
+    apt-mark hold clickhouse-server clickhouse-client clickhouse-common-static
+  fi
 fi
 systemctl enable --now clickhouse-server
 
