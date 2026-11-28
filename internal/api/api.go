@@ -18,6 +18,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/detect"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/intel"
+	"github.com/rhisijmuiden/netflow-server/internal/notify"
 	"github.com/rhisijmuiden/netflow-server/internal/rdns"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
@@ -33,6 +34,7 @@ type Server struct {
 	names   *rdns.Cache
 	intel   *intel.DB
 	det     *detect.Engine
+	notify  *notify.Notifier
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
@@ -46,12 +48,13 @@ type Deps struct {
 	Geo       *geo.DB
 	Intel     *intel.DB
 	Detect    *detect.Engine
+	Notify    *notify.Notifier
 	UI        fs.FS
 }
 
 // New creates the HTTP handler.
 func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect,
+	s := &Server{cfg: cfg, col: d.Collector, st: d.Store, auth: d.Auth, geo: d.Geo, intel: d.Intel, det: d.Detect, notify: d.Notify,
 		names: rdns.New(), ui: d.UI, log: log, started: time.Now()}
 	ui := d.UI
 	mux := http.NewServeMux()
@@ -70,6 +73,9 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/alerts/counts", s.alertCounts)
 	mux.HandleFunc("POST /api/alerts/ack", s.ackAlerts)
 	mux.HandleFunc("GET /api/intel", s.intelStatus)
+	mux.HandleFunc("GET /api/settings/notify", s.notifySettings)
+	mux.HandleFunc("PUT /api/settings/notify", s.saveNotify)
+	mux.HandleFunc("POST /api/settings/notify/test", s.testNotify)
 	mux.Handle("/", spa(ui))
 	return securityHeaders(s.requireSession(mux))
 }

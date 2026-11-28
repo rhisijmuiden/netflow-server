@@ -24,11 +24,12 @@ It is an analyzer and logging machine. It does not block traffic.
   - beaconing: very regular small connections to one internet address
   - first seen: new device (MAC), first traffic to a new country or network (after a 7-day learning period)
   - upload spikes: a device sends far more to the internet in an hour than in the last 14 days
+- Notifications: alert e-mails through your own SMTP server (STARTTLS or SSL/TLS, TLS 1.2+, PLAIN/LOGIN/CRAM-MD5 or automatic authentication, HTML and plain text, English or Dutch), bundled to at most one mail per 5 minutes (critical within a minute), with a test button; and a webhook (generic JSON signed with HMAC-SHA256, Slack/Mattermost or Discord). Set up under Mail server (SMTP); stored in `/var/lib/netflow-server/notify.json`
 - Exporters page with live packet, flow and error counters
 - Login page with session cookie, forced password change on first login, lockout after 5 failed attempts
 - English and Dutch UI, dark and light theme, Info dialog with version and channel
 
-Planned (see the roadmap): users and roles, SMTP mail settings and alert e-mails, full and
+Planned (see the roadmap): users and roles,  full and
 incremental backups to FTP/FTPS/SCP with restore, update from the UI with a
 production and a test channel.
 

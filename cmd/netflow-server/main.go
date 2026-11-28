@@ -22,6 +22,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/detect"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/intel"
+	"github.com/rhisijmuiden/netflow-server/internal/notify"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 	"github.com/rhisijmuiden/netflow-server/internal/web"
@@ -96,6 +97,11 @@ func run(cfgPath string, log *slog.Logger) error {
 		tdb = intel.Open(filepath.Join(cfg.StateDir, "intel"), log)
 		go tdb.Keep(ctx)
 	}
+	nt, err := notify.Open(cfg.StateDir, log)
+	if err != nil {
+		return err
+	}
+	go nt.Run(ctx)
 	var det *detect.Engine
 	if cfg.Alerts.Enabled {
 		det = detect.New(st, gdb, tdb, detect.Settings{
@@ -103,6 +109,7 @@ func run(cfgPath string, log *slog.Logger) error {
 			HostScanHosts:  cfg.Alerts.HostScanHosts,
 			LearningPeriod: time.Duration(cfg.Alerts.LearningDays) * 24 * time.Hour,
 		}, log)
+		det.OnAlert = nt.Notify
 		go det.Run(ctx)
 	}
 
@@ -111,7 +118,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, UI: web.FS()}, log),
+		Handler:           api.New(cfg, api.Deps{Collector: col, Store: st, Auth: am, Geo: gdb, Intel: tdb, Detect: det, Notify: nt, UI: web.FS()}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

@@ -10,6 +10,7 @@ import { IpLookupPage } from './pages/IpLookup'
 import { ExportersPage } from './pages/Exporters'
 import { MacHistoryPage } from './pages/MacHistory'
 import { AlertsPage } from './pages/Alerts'
+import { MailPage } from './pages/Mail'
 import { ComingSoonPage } from './pages/ComingSoon'
 
 const router = createBrowserRouter([
@@ -24,7 +25,7 @@ const router = createBrowserRouter([
       { path: 'alerts', element: <AlertsPage /> },
       { path: 'exporters', element: <ExportersPage /> },
       { path: 'users', element: <ComingSoonPage feature="nav.users" /> },
-      { path: 'mail', element: <ComingSoonPage feature="nav.mail" /> },
+      { path: 'mail', element: <MailPage /> },
       { path: 'backup', element: <ComingSoonPage feature="nav.backup" /> },
       { path: 'settings', element: <ComingSoonPage feature="nav.settings" /> },
     ],

@@ -52,6 +52,14 @@ export interface Alert {
 export interface AlertList { alerts: Alert[]; geo: Record<string, GeoInfo> }
 export interface AlertCounts { open: Partial<Record<Severity, number>>; learning?: boolean; learning_until?: string }
 export interface AlertFilter { range: string; severity?: string; kind?: string; state?: string; ip?: string }
+export interface NotifyStatus { at: string; ok: boolean; error?: string; count: number }
+export interface NotifySettings {
+  smtp: { host: string; port: number; security: string; auth: string; username: string; password?: string; from: string; from_name: string; skip_verify: boolean }
+  email: { enabled: boolean; to: string[] | null; min_severity: string }
+  webhook: { enabled: boolean; url: string; format: string; min_severity: string; secret?: string }
+  language: string; base_url: string
+  has_password?: boolean; has_secret?: boolean; status?: Record<string, NotifyStatus>
+}
 export interface FeedStatus { id: string; name: string; url: string; severity: Severity; about: string; entries: number; updated?: string; error?: string }
 
 /** What the statistics look at: time range plus optional protocol and port. */
@@ -94,6 +102,18 @@ async function send<T>(path: string, body?: unknown): Promise<T> {
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
+async function put<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (res.status === 401) window.dispatchEvent(new Event(LOGGED_OUT))
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data?.error ?? `${res.status}`)
+  return data as T
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: { Accept: 'application/json' } })
   if (res.status === 401) window.dispatchEvent(new Event(LOGGED_OUT))
@@ -126,5 +146,8 @@ export const api = {
   alertCounts: () => get<AlertCounts>('/api/alerts/counts'),
   ackAlerts: (ids: string[], acked = true) => send<{ updated: number }>('/api/alerts/ack', { ids, acked }),
   intel: () => get<{ feeds: FeedStatus[] | null }>('/api/intel'),
+  notifySettings: () => get<NotifySettings>('/api/settings/notify'),
+  saveNotify: (s: unknown) => put<NotifySettings>('/api/settings/notify', s),
+  testNotify: (s: unknown) => send<{ ok: boolean }>('/api/settings/notify/test', s),
   flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }
