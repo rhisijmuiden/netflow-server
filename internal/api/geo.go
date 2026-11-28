@@ -37,6 +37,26 @@ type Share struct {
 	Hosts int    `json:"hosts"`
 }
 
+// HostVol is one busy address inside a country, for the world map.
+type HostVol struct {
+	Addr  string `json:"addr"`
+	Org   string `json:"org,omitempty"`
+	Bytes uint64 `json:"bytes"`
+}
+
+// countryHosts lists the busiest public addresses per country, n each.
+func (s *Server) countryHosts(addrs []addrVol, n int) map[string][]HostVol {
+	out := map[string][]HostVol{}
+	for _, v := range addrs { // addrs is sorted by traffic, busiest first
+		info := s.geo.Lookup(v.addr)
+		if info.Private || info.Country == "" || len(out[info.Country]) >= n {
+			continue
+		}
+		out[info.Country] = append(out[info.Country], HostVol{Addr: v.addr.String(), Org: info.Org, Bytes: v.bytes})
+	}
+	return out
+}
+
 // shares groups public addresses by country and by ASN, top n each.
 func (s *Server) shares(addrs []addrVol, n int) (countries, asns []Share) {
 	byC := map[string]*Share{}

@@ -10,6 +10,8 @@ export interface Overview {
   bucket_secs: number; series: Point[] | null; top: Talker[] | null
   services: Service[] | null; transports: Service[] | null
   geo: Record<string, GeoInfo>; countries: Share[] | null; asns: Share[] | null
+  all_countries: Share[] | null; country_hosts: Record<string, { addr: string; org?: string; bytes: number }[]> | null
+  home_country?: string
 }
 export interface Peer {
   addr: string; proto: number; port: number; bytes_out: number; bytes_in: number

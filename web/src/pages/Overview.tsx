@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { EChartsOption } from 'echarts'
@@ -12,6 +12,7 @@ import { FilterBar } from '../components/FilterBar'
 import { BarList } from '../components/BarList'
 import { GeoCredit, GeoTag } from '../components/Geo'
 import { EChart, cssVar } from '../components/EChart'
+import { WorldMap } from '../components/WorldMap'
 import { IconSearch } from '../components/Icons'
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -35,6 +36,8 @@ export function OverviewPage() {
   const port = info.data?.collector.replace(/^.*:/, '') ?? '2055'
   const d = ov.data
   const lng = i18n.language
+  const [country, setCountry] = useState<string | null>(null)
+  const selShare = country ? (d?.all_countries ?? []).find((c) => c.key === country) : undefined
 
   const option = useMemo<EChartsOption>(() => {
     const step = d?.bucket_secs ?? 60
@@ -167,19 +170,60 @@ export function OverviewPage() {
 
       {info.data?.geoip_ready && (
         <div className="flex flex-wrap gap-4">
-          <section className="card p-4 flex-[1_1_320px] min-w-0 flex flex-col gap-2">
-            <h2 className="m-0 text-[15px] font-semibold">{t('overview.countries')}</h2>
-            <BarList
-              empty={t('overview.noData')}
-              items={(d?.countries ?? []).map((c) => ({
-                key: c.key,
-                label: <>{flag(c.key)} {c.key === '??' ? t('geo.unknown') : countryName(c.key, lng)}</>,
-                sub: t('overview.hostsCount', { n: count(c.hosts, lng) }),
-                bytes: c.bytes,
-              }))}
-            />
+          <section className="card p-4 flex-[3_1_560px] min-w-0 flex flex-col gap-2">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <h2 className="m-0 text-[15px] font-semibold grow">{t('overview.map')}</h2>
+              <span className="text-[11px] text-muted">{t('overview.mapHint')}</span>
+            </div>
+            <WorldMap data={d?.all_countries ?? []} home={d?.home_country} selected={country} onSelect={setCountry} />
           </section>
-          <section className="card p-4 flex-[1_1_320px] min-w-0 flex flex-col gap-2">
+          <section className="card p-4 flex-[1_1_300px] min-w-0 flex flex-col gap-2">
+            {country ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <h2 className="m-0 text-[15px] font-semibold grow">{flag(country)} {countryName(country, lng)}</h2>
+                  <button type="button" className="btn !min-h-9 !px-2.5" aria-label={t('info.close')} onClick={() => setCountry(null)}>×</button>
+                </div>
+                {selShare && (
+                  <p className="m-0 text-[13px] text-soft">
+                    {bytes(selShare.bytes)} · {t('overview.hostsCount', { n: count(selShare.hosts, lng) })} · {count(selShare.flows, lng)} flows
+                  </p>
+                )}
+                <h3 className="m-0 mt-2 text-[13px] font-semibold text-soft">{t('overview.busiestThere')}</h3>
+                <ul className="m-0 p-0 list-none flex flex-col gap-1">
+                  {(d?.country_hosts?.[country] ?? []).map((h) => (
+                    <li key={h.addr} className="flex items-center gap-2 min-h-11 px-2 rounded-lg hover:bg-surface-2">
+                      <span className="flex flex-col grow min-w-0">
+                        <Link to={`/ip/${h.addr}`} className="truncate">{h.addr}</Link>
+                        {h.org && <span className="text-[11px] text-muted truncate">{h.org}</span>}
+                      </span>
+                      <span className="text-[13px] font-semibold">{bytes(h.bytes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <>
+                <h2 className="m-0 text-[15px] font-semibold">{t('overview.countries')}</h2>
+                <BarList
+                  empty={t('overview.noData')}
+                  items={(d?.countries ?? []).map((c) => ({
+                    key: c.key,
+                    label: <>{flag(c.key)} {c.key === '??' ? t('geo.unknown') : countryName(c.key, lng)}</>,
+                    sub: t('overview.hostsCount', { n: count(c.hosts, lng) }),
+                    bytes: c.bytes,
+                    onClick: c.key === '??' ? undefined : () => setCountry(c.key),
+                  }))}
+                />
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {info.data?.geoip_ready && (
+        <div className="flex flex-wrap gap-4">
+          <section className="card p-4 flex-[1_1_100%] min-w-0 flex flex-col gap-2">
             <h2 className="m-0 text-[15px] font-semibold">{t('overview.networks')}</h2>
             <BarList
               empty={t('overview.noData')}

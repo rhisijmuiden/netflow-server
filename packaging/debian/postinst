@@ -25,6 +25,10 @@ http:
   admin_user: admin
   admin_password: "$PASS"     # first login only; the UI then asks for a new password
 
+geoip:
+  enabled: true              # country and network owner per IP (DB-IP Lite, monthly download)
+  home_country: ""           # your country code, e.g. NL: the world map draws lines from there
+
 clickhouse:
   addr: "127.0.0.1:9000"
   database: netflow

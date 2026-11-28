@@ -45,6 +45,9 @@ type Config struct {
 		// Enabled downloads the free DB-IP Lite databases (country and ASN)
 		// into StateDir/geoip and refreshes them monthly.
 		Enabled bool `yaml:"enabled"`
+		// HomeCountry is where this network is (ISO code, e.g. "NL"); the world
+		// map draws connection lines from there.
+		HomeCountry string `yaml:"home_country"`
 	} `yaml:"geoip"`
 
 	// FlushInterval controls how often batches are written to ClickHouse.

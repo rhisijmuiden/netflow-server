@@ -12,6 +12,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - IPFIX (v10), NetFlow v9 and v5 listener on UDP 2055, with templates kept per exporter
 - Flows stored in ClickHouse, raw flows kept for 30 days (configurable), 1-minute rollups for a year
 - Overview with traffic graph, top talkers, top protocols and services (HTTPS, QUIC, DNS, ...), traffic per IP protocol, top countries and networks (ASN)
+- World map of where connections go, with lines from your own country (`geoip.home_country`) and the busiest addresses per country
 - Filter every statistic on time range, protocol and port (also via the URL, e.g. `/?proto=udp&port=443`)
 - IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
 - Country and network owner for every public address, from the free DB-IP Lite databases (downloaded monthly into `/var/lib/netflow-server/geoip`; turn off with `geoip: {enabled: false}`)

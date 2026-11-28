@@ -133,5 +133,8 @@
   "geo.unknown": "Onbekend",
   "ip.location": "Locatie",
   "ip.services": "Protocollen en diensten",
-  "ip.countries": "Landen"
+  "ip.countries": "Landen",
+  "overview.map": "Waar verbindingen naartoe gaan",
+  "overview.mapHint": "Sterkere kleur = meer verkeer · klik op een land",
+  "overview.busiestThere": "Drukste adressen"
 }

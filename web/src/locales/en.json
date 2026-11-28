@@ -133,5 +133,8 @@
   "geo.unknown": "Unknown",
   "ip.location": "Location",
   "ip.services": "Protocols and services",
-  "ip.countries": "Countries"
+  "ip.countries": "Countries",
+  "overview.map": "Where connections go",
+  "overview.mapHint": "Stronger colour = more traffic · click a country",
+  "overview.busiestThere": "Busiest addresses"
 }

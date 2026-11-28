@@ -149,10 +149,13 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := struct {
 		store.Overview
-		Geo       GeoMap  `json:"geo"`
-		Countries []Share `json:"countries"`
-		ASNs      []Share `json:"asns"`
-	}{Overview: ov}
+		Geo          GeoMap               `json:"geo"`
+		Countries    []Share              `json:"countries"`
+		ASNs         []Share              `json:"asns"`
+		AllCountries []Share              `json:"all_countries"`
+		CountryHosts map[string][]HostVol `json:"country_hosts"`
+		HomeCountry  string               `json:"home_country,omitempty"`
+	}{Overview: ov, HomeCountry: strings.ToUpper(s.cfg.GeoIP.HomeCountry)}
 	addrs := make([]string, 0, 2*len(ov.Top))
 	for _, t := range ov.Top {
 		addrs = append(addrs, t.Src, t.Dst)
@@ -171,6 +174,8 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 			vols[i] = addrVol{v.Addr, v.Bytes, v.Flows}
 		}
 		resp.Countries, resp.ASNs = s.shares(vols, 10)
+		resp.AllCountries, _ = s.shares(vols, 250)
+		resp.CountryHosts = s.countryHosts(vols, 6)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
