@@ -2,9 +2,14 @@ export type Range = '1h' | '24h' | '7d' | '30d'
 
 export interface Point { t: string; in: number; out: number }
 export interface Talker { src: string; dst: string; proto: number; port: number; bytes: number; packets: number; flows: number }
+export interface Service { proto: number; port: number; bytes: number; packets: number; flows: number; hosts: number }
+export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean }
+export interface Share { key: string; name?: string; bytes: number; flows: number; hosts: number }
 export interface Overview {
   from: string; to: string; bytes: number; packets: number; flows: number; hosts: number
   bucket_secs: number; series: Point[] | null; top: Talker[] | null
+  services: Service[] | null; transports: Service[] | null
+  geo: Record<string, GeoInfo>; countries: Share[] | null; asns: Share[] | null
 }
 export interface Peer {
   addr: string; proto: number; port: number; bytes_out: number; bytes_in: number
@@ -14,6 +19,7 @@ export interface IPReport {
   ip: string; from: string; to: string; bytes_out: number; bytes_in: number; flows: number; peers: number
   first_seen: string; last_seen: string; mac?: string; vlan?: number
   bucket_secs: number; timeline: Point[] | null; top_peers: Peer[] | null
+  services: Service[] | null; self: GeoInfo; geo: Record<string, GeoInfo>; countries: Share[] | null
 }
 export interface FlowRow {
   start: string; end: string; src: string; dst: string; src_port: number; dst_port: number
@@ -25,7 +31,18 @@ export interface Exporter {
 export interface Info {
   name: string; version: string; commit: string; build_date: string; channel: string; branch: string
   uptime_secs: number; collector: string; flows_written: number; flows_failed: number; flows_dropped: number
-  retention_days: number
+  retention_days: number; geoip_ready: boolean
+}
+
+/** What the statistics look at: time range plus optional protocol and port. */
+export interface Filter { range: Range; proto?: string; port?: string }
+
+function qs(f: Filter, extra: Record<string, string | undefined> = {}): string {
+  const p = new URLSearchParams({ range: f.range })
+  if (f.proto) p.set('proto', f.proto)
+  if (f.port) p.set('port', f.port)
+  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v)
+  return p.toString()
 }
 
 export interface Session { user: string; must_change: boolean }
@@ -79,10 +96,10 @@ export const api = {
   logout: () => send<void>('/api/auth/logout'),
   changePassword: (current: string, next: string) => send<void>('/api/auth/password', { current, new: next }),
   info: () => get<Info>('/api/info'),
-  overview: (r: Range) => get<Overview>(`/api/overview?range=${r}`),
+  overview: (f: Filter) => get<Overview>(`/api/overview?${qs(f)}`),
   exporters: () => get<Exporter[]>('/api/exporters'),
-  ip: (ip: string, r: Range) => get<IPReport>(`/api/ip/${encodeURIComponent(ip)}?range=${r}`),
-  flows: (ip: string, r: Range, peer?: string) =>
-    get<FlowRow[]>(`/api/ip/${encodeURIComponent(ip)}/flows?range=${r}&limit=200${peer ? `&peer=${encodeURIComponent(peer)}` : ''}`),
-  flowsCsvUrl: (ip: string, r: Range) => `/api/ip/${encodeURIComponent(ip)}/flows?range=${r}&limit=5000&format=csv`,
+  ip: (ip: string, f: Filter) => get<IPReport>(`/api/ip/${encodeURIComponent(ip)}?${qs(f)}`),
+  flows: (ip: string, f: Filter, peer?: string) =>
+    get<FlowRow[]>(`/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '200', peer })}`),
+  flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }

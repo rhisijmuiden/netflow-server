@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import type { Filter, Range } from './api'
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null)
@@ -50,4 +52,34 @@ export function useTheme() {
     }
   }, [theme])
   return [theme, setTheme] as const
+}
+
+const RANGES: Range[] = ['1h', '24h', '7d', '30d']
+
+/** The statistics filter lives in the URL (?range=&proto=&port=) so a view can be shared and survives a reload. */
+export function useFilter() {
+  const [params, setParams] = useSearchParams()
+  const filter = useMemo<Filter>(() => {
+    const r = params.get('range') as Range
+    return {
+      range: RANGES.includes(r) ? r : '24h',
+      proto: params.get('proto') ?? undefined,
+      port: params.get('port') ?? undefined,
+    }
+  }, [params])
+  const setFilter = useCallback(
+    (next: Partial<Filter>) => {
+      setParams((cur) => {
+        const p = new URLSearchParams(cur)
+        for (const [k, v] of Object.entries(next)) {
+          if (v) p.set(k, String(v))
+          else p.delete(k)
+        }
+        if (p.get('range') === '24h') p.delete('range')
+        return p
+      }, { replace: true })
+    },
+    [setParams],
+  )
+  return [filter, setFilter] as const
 }

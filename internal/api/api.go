@@ -15,6 +15,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
+	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 )
@@ -25,14 +26,15 @@ type Server struct {
 	col     *collector.Collector
 	st      *store.Store
 	auth    *auth.Manager
+	geo     *geo.DB
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
 }
 
 // New creates the HTTP handler.
-func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.Manager, ui fs.FS, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: col, st: st, auth: am, ui: ui, log: log, started: time.Now()}
+func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.Manager, gdb *geo.DB, ui fs.FS, log *slog.Logger) http.Handler {
+	s := &Server{cfg: cfg, col: col, st: st, auth: am, geo: gdb, ui: ui, log: log, started: time.Now()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/auth/login", s.login)
@@ -95,18 +97,82 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		"flows_failed":   failed,
 		"flows_dropped":  s.col.Dropped(),
 		"retention_days": s.cfg.ClickHouse.RetentionDays,
+		"geoip_ready":    s.geo.Ready(),
 	})
 }
 
-func window(r *http.Request) time.Duration { return store.ParseRange(r.URL.Query().Get("range")) }
+// filter reads range, proto and port from the query string. proto takes a
+// number or tcp, udp, icmp; port is matched as source or destination port.
+func filter(r *http.Request) (store.Filter, bool) {
+	q := r.URL.Query()
+	f := store.NewFilter(store.ParseRange(q.Get("range")))
+	if v := strings.ToLower(strings.TrimSpace(q.Get("proto"))); v != "" {
+		named := map[string]uint8{"icmp": 1, "tcp": 6, "udp": 17, "gre": 47, "esp": 50, "icmpv6": 58, "sctp": 132}
+		p, ok := named[v]
+		if !ok {
+			n, err := strconv.ParseUint(v, 10, 8)
+			if err != nil {
+				return f, false
+			}
+			p = uint8(n)
+		}
+		f.Proto = &p
+	}
+	if v := strings.TrimSpace(q.Get("port")); v != "" {
+		n, err := strconv.ParseUint(v, 10, 16)
+		if err != nil {
+			return f, false
+		}
+		port := uint16(n)
+		f.Port = &port
+	}
+	return f, true
+}
+
+func (s *Server) filterOrFail(w http.ResponseWriter, r *http.Request) (store.Filter, bool) {
+	f, ok := filter(r)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid protocol or port"})
+	}
+	return f, ok
+}
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
-	ov, err := s.st.Overview(r.Context(), window(r))
+	f, ok := s.filterOrFail(w, r)
+	if !ok {
+		return
+	}
+	ov, err := s.st.Overview(r.Context(), f)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ov)
+	resp := struct {
+		store.Overview
+		Geo       GeoMap  `json:"geo"`
+		Countries []Share `json:"countries"`
+		ASNs      []Share `json:"asns"`
+	}{Overview: ov}
+	addrs := make([]string, 0, 2*len(ov.Top))
+	for _, t := range ov.Top {
+		addrs = append(addrs, t.Src, t.Dst)
+	}
+	resp.Geo = s.geoFor(addrs...)
+	if s.geo.Ready() {
+		// The 5000 busiest addresses cover nearly all traffic; grouping them
+		// in Go avoids loading the GeoIP data into ClickHouse.
+		top, err := s.st.TopAddrs(r.Context(), f, 5000)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		vols := make([]addrVol, len(top))
+		for i, v := range top {
+			vols[i] = addrVol{v.Addr, v.Bytes, v.Flows}
+		}
+		resp.Countries, resp.ASNs = s.shares(vols, 10)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) exporters(w http.ResponseWriter, r *http.Request) {
@@ -127,12 +193,44 @@ func (s *Server) ip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rep, err := s.st.IP(r.Context(), a, window(r))
+	f, ok := s.filterOrFail(w, r)
+	if !ok {
+		return
+	}
+	rep, err := s.st.IP(r.Context(), a, f)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, rep)
+	resp := struct {
+		store.IPReport
+		Self      geo.Info `json:"self"`
+		Geo       GeoMap   `json:"geo"`
+		Countries []Share  `json:"countries"`
+	}{IPReport: rep, Self: s.geo.Lookup(a)}
+	addrs := make([]string, len(rep.TopPeers))
+	vols := map[netip.Addr]*addrVol{}
+	for i, p := range rep.TopPeers {
+		addrs[i] = p.Addr
+		pa, err := netip.ParseAddr(p.Addr)
+		if err != nil {
+			continue
+		}
+		if vols[pa] == nil {
+			vols[pa] = &addrVol{addr: pa}
+		}
+		vols[pa].bytes += p.BytesIn + p.BytesOut
+		vols[pa].flows += p.Flows
+	}
+	resp.Geo = s.geoFor(addrs...)
+	if s.geo.Ready() {
+		list := make([]addrVol, 0, len(vols))
+		for _, v := range vols {
+			list = append(list, *v)
+		}
+		resp.Countries, _ = s.shares(list, 8)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) ipFlows(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +250,11 @@ func (s *Server) ipFlows(w http.ResponseWriter, r *http.Request) {
 	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 && l <= 5000 {
 		limit = l
 	}
-	rows, err := s.st.Flows(r.Context(), a, peer, window(r), limit)
+	f, ok := s.filterOrFail(w, r)
+	if !ok {
+		return
+	}
+	rows, err := s.st.Flows(r.Context(), a, peer, f, limit)
 	if err != nil {
 		s.fail(w, err)
 		return

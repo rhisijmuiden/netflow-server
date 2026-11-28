@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { EChartsOption } from 'echarts'
-import { api, type IPReport, type Peer, type Range } from '../api'
-import { useAsync } from '../hooks'
+import { api, type IPReport, type Peer } from '../api'
+import { useAsync, useFilter } from '../hooks'
 import {
-  GROUP_COLOR, GROUP_LABEL, bytes, count, dateTime, duration, isIP, serviceGroup, serviceLabel, type ServiceGroup,
+  GROUP_COLOR, GROUP_LABEL, bytes, count, countryName, dateTime, duration, flag, isIP, protoName, protoParam, serviceGroup,
+  serviceLabel, serviceName, type ServiceGroup,
 } from '../format'
-import { RangePicker } from '../components/RangePicker'
+import { FilterBar } from '../components/FilterBar'
+import { BarList } from '../components/BarList'
+import { GeoCredit, GeoTag } from '../components/Geo'
 import { EChart, cssVar } from '../components/EChart'
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -80,9 +83,10 @@ export function IpLookupPage() {
   const { t, i18n } = useTranslation()
   const { ip: param } = useParams()
   const navigate = useNavigate()
+  const { search } = useLocation()
   const [q, setQ] = useState(param ?? '')
   const [invalid, setInvalid] = useState(false)
-  const [range, setRange] = useState<Range>('24h')
+  const [filter, setFilter] = useFilter()
   const [peer, setPeer] = useState<string | null>(null)
   const ip = param && isIP(param) ? param : null
 
@@ -91,8 +95,8 @@ export function IpLookupPage() {
     setPeer(null)
   }, [param])
 
-  const rep = useAsync(() => (ip ? api.ip(ip, range) : Promise.resolve(null)), [ip, range])
-  const flows = useAsync(() => (ip ? api.flows(ip, range, peer ?? undefined) : Promise.resolve([])), [ip, range, peer])
+  const rep = useAsync(() => (ip ? api.ip(ip, filter) : Promise.resolve(null)), [ip, filter])
+  const flows = useAsync(() => (ip ? api.flows(ip, filter, peer ?? undefined) : Promise.resolve([])), [ip, filter, peer])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -102,7 +106,7 @@ export function IpLookupPage() {
       return
     }
     setInvalid(false)
-    navigate(`/ip/${v}`)
+    navigate(`/ip/${v}${search}`)
   }
 
   const r = rep.data
@@ -143,13 +147,13 @@ export function IpLookupPage() {
           />
           <button type="submit" className="btn btn-primary">{t('ip.search')}</button>
         </form>
-        <RangePicker value={range} onChange={setRange} />
-        {ip && <a className="btn inline-flex items-center no-underline text-fg" href={api.flowsCsvUrl(ip, range)}>{t('ip.exportCsv')}</a>}
+        {ip && <a className="btn inline-flex items-center no-underline text-fg" href={api.flowsCsvUrl(ip, filter)}>{t('ip.exportCsv')}</a>}
       </div>
+      {ip && <FilterBar filter={filter} onChange={setFilter} />}
       {invalid && <p className="text-danger m-0">{t('ip.invalid')}</p>}
       {!ip && !invalid && <div className="card p-4 text-soft">{t('ip.prompt')}</div>}
       {rep.error && <p className="text-danger">{t('common.error', { msg: rep.error })}</p>}
-      {ip && r && r.flows === 0 && <div className="card p-4 text-soft">{t('ip.noData', { ip })}</div>}
+      {ip && r && r.flows === 0 && <div className="card p-4 text-soft">{filter.proto || filter.port ? t('filter.noMatch') : t('ip.noData', { ip })}</div>}
 
       {ip && r && r.flows > 0 && (
         <>
@@ -159,6 +163,13 @@ export function IpLookupPage() {
             <Tile label={t('ip.peers')} value={count(r.peers, i18n.language)} sub={`${count(r.flows, i18n.language)} flows`} />
             <Tile label={t('ip.seen')} value={dateTime(r.first_seen, i18n.language)} sub={dateTime(r.last_seen, i18n.language)} />
             {(r.mac || r.vlan) && <Tile label={t('ip.device')} value={r.mac ?? '–'} sub={r.vlan ? `VLAN ${r.vlan}` : undefined} />}
+            {r.self && !r.self.private && (r.self.country || r.self.org) && (
+              <Tile
+                label={t('ip.location')}
+                value={r.self.country ? `${flag(r.self.country)} ${countryName(r.self.country, i18n.language)}` : '–'}
+                sub={r.self.asn ? `AS${r.self.asn} ${r.self.org ?? ''}` : undefined}
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap gap-4">
@@ -198,12 +209,48 @@ export function IpLookupPage() {
                     <span className="flex flex-col grow min-w-0">
                       <span className="font-medium truncate">{p.addr}</span>
                       <span className="text-xs text-muted">{serviceLabel(p.proto, p.port)}</span>
+                      <GeoTag info={r.geo?.[p.addr]} />
                     </span>
                     <span className="text-[13px] font-semibold">{bytes(p.bytes_in + p.bytes_out)}</span>
                   </button>
                 )
               })}
             </section>
+          </div>
+
+          <div className="flex flex-wrap gap-4">
+            <section className="card p-4 flex-[1_1_360px] min-w-0 flex flex-col gap-2">
+              <h2 className="m-0 text-[15px] font-semibold">{t('ip.services')}</h2>
+              <BarList
+                empty={t('overview.noData')}
+                total={r.bytes_in + r.bytes_out}
+                items={(r.services ?? []).map((s) => {
+                  const pp = protoParam(s.proto)
+                  const portStr = s.port ? String(s.port) : undefined
+                  const active = filter.proto === pp && (filter.port ?? undefined) === portStr
+                  return {
+                    key: `${s.proto}/${s.port}`, label: serviceName(s.proto, s.port), bytes: s.bytes, active,
+                    sub: `${s.port ? `${protoName(s.proto)}/${s.port} · ` : ''}${count(s.flows, i18n.language)} flows`,
+                    color: GROUP_COLOR[serviceGroup(s.proto, s.port)],
+                    onClick: () => setFilter(active ? { proto: undefined, port: undefined } : { proto: pp, port: portStr }),
+                  }
+                })}
+              />
+            </section>
+            {(r.countries ?? []).length > 0 && (
+              <section className="card p-4 flex-[1_1_300px] min-w-0 flex flex-col gap-2">
+                <h2 className="m-0 text-[15px] font-semibold">{t('ip.countries')}</h2>
+                <BarList
+                  empty={t('overview.noData')}
+                  items={(r.countries ?? []).map((c) => ({
+                    key: c.key, bytes: c.bytes,
+                    label: <>{flag(c.key)} {c.key === '??' ? t('geo.unknown') : countryName(c.key, i18n.language)}</>,
+                    sub: t('overview.hostsCount', { n: count(c.hosts, i18n.language) }),
+                  }))}
+                />
+                <div className="mt-auto pt-1"><GeoCredit /></div>
+              </section>
+            )}
           </div>
 
           {timelineOpt && (

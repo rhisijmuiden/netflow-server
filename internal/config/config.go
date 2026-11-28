@@ -41,6 +41,12 @@ type Config struct {
 		RetentionDays int `yaml:"retention_days"`
 	} `yaml:"clickhouse"`
 
+	GeoIP struct {
+		// Enabled downloads the free DB-IP Lite databases (country and ASN)
+		// into StateDir/geoip and refreshes them monthly.
+		Enabled bool `yaml:"enabled"`
+	} `yaml:"geoip"`
+
 	// FlushInterval controls how often batches are written to ClickHouse.
 	FlushInterval time.Duration `yaml:"flush_interval"`
 	// BatchSize is the maximum number of flows per insert.
@@ -52,6 +58,7 @@ func Default() Config {
 	var c Config
 	c.Channel = "production"
 	c.StateDir = "/var/lib/netflow-server"
+	c.GeoIP.Enabled = true
 	c.Collector.Listen = ":2055"
 	c.Collector.Workers = 4
 	c.HTTP.Listen = ":8080"

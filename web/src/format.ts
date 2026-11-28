@@ -82,3 +82,30 @@ export function isIP(s: string): boolean {
   const v4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
   return v4.test(s) || (s.includes(':') && /^[0-9a-fA-F:.]+$/.test(s))
 }
+
+/** Regional-indicator flag for an ISO country code, e.g. "NL" -> the Dutch flag. */
+export function flag(cc?: string): string {
+  if (!cc || !/^[A-Z]{2}$/.test(cc)) return ''
+  return String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
+}
+
+/** Country name in the UI language, falling back to the code. */
+export function countryName(cc: string, lng: string): string {
+  try {
+    return new Intl.DisplayNames([lng], { type: 'region' }).of(cc) ?? cc
+  } catch {
+    return cc
+  }
+}
+
+/** Name for a protocol/port pair as used in the statistics, e.g. "HTTPS", "QUIC", "TCP/8123", "ICMP". */
+export function serviceName(proto: number, port: number): string {
+  const p = protoName(proto)
+  if (!port || (proto !== 6 && proto !== 17)) return p
+  return SERVICES[`${p.toLowerCase()}/${port}`] ?? `${p}/${port}`
+}
+
+/** Value for the proto filter parameter. */
+export function protoParam(proto: number): string {
+  return proto === 6 ? 'tcp' : proto === 17 ? 'udp' : proto === 1 ? 'icmp' : String(proto)
+}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/auth"
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
+	"github.com/rhisijmuiden/netflow-server/internal/geo"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 	"github.com/rhisijmuiden/netflow-server/internal/web"
@@ -60,6 +62,11 @@ func run(cfgPath string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	var gdb *geo.DB
+	if cfg.GeoIP.Enabled {
+		gdb = geo.Open(filepath.Join(cfg.StateDir, "geoip"), log)
+		go gdb.Keep(ctx)
+	}
 	if !am.Enabled() {
 		log.Warn("no admin password configured: the web UI is open to everyone")
 	}
@@ -87,7 +94,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.New(cfg, col, st, am, web.FS(), log),
+		Handler:           api.New(cfg, col, st, am, gdb, web.FS(), log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	httpErr := make(chan error, 1)

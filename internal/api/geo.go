@@ -1,0 +1,86 @@
+package api
+
+import (
+	"net/netip"
+	"sort"
+	"strconv"
+
+	"github.com/rhisijmuiden/netflow-server/internal/geo"
+)
+
+// GeoMap maps an address (as shown in the UI) to its country and ASN.
+type GeoMap map[string]geo.Info
+
+func (s *Server) geoFor(addrs ...string) GeoMap {
+	m := GeoMap{}
+	for _, a := range addrs {
+		if _, ok := m[a]; ok {
+			continue
+		}
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
+			continue
+		}
+		if info := s.geo.Lookup(ip); info != (geo.Info{}) {
+			m[a] = info
+		}
+	}
+	return m
+}
+
+// Share is the traffic of one country or network owner.
+type Share struct {
+	Key   string `json:"key"` // country code, or ASN as text
+	Name  string `json:"name,omitempty"`
+	Bytes uint64 `json:"bytes"`
+	Flows uint64 `json:"flows"`
+	Hosts int    `json:"hosts"`
+}
+
+// shares groups public addresses by country and by ASN, top n each.
+func (s *Server) shares(addrs []addrVol, n int) (countries, asns []Share) {
+	byC := map[string]*Share{}
+	byA := map[uint32]*Share{}
+	for _, v := range addrs {
+		info := s.geo.Lookup(v.addr)
+		if info.Private {
+			continue
+		}
+		c := info.Country
+		if c == "" {
+			c = "??"
+		}
+		if byC[c] == nil {
+			byC[c] = &Share{Key: c}
+		}
+		byC[c].Bytes += v.bytes
+		byC[c].Flows += v.flows
+		byC[c].Hosts++
+		if info.ASN != 0 {
+			if byA[info.ASN] == nil {
+				byA[info.ASN] = &Share{Key: strconv.FormatUint(uint64(info.ASN), 10), Name: info.Org}
+			}
+			byA[info.ASN].Bytes += v.bytes
+			byA[info.ASN].Flows += v.flows
+			byA[info.ASN].Hosts++
+		}
+	}
+	return top(byC, n), top(byA, n)
+}
+
+type addrVol struct {
+	addr         netip.Addr
+	bytes, flows uint64
+}
+
+func top[K comparable](m map[K]*Share, n int) []Share {
+	out := make([]Share, 0, len(m))
+	for _, v := range m {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
