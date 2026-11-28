@@ -16,6 +16,7 @@ import (
 	"github.com/rhisijmuiden/netflow-server/internal/collector"
 	"github.com/rhisijmuiden/netflow-server/internal/config"
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
+	"github.com/rhisijmuiden/netflow-server/internal/rdns"
 	"github.com/rhisijmuiden/netflow-server/internal/store"
 	"github.com/rhisijmuiden/netflow-server/internal/version"
 )
@@ -27,6 +28,7 @@ type Server struct {
 	st      *store.Store
 	auth    *auth.Manager
 	geo     *geo.DB
+	names   *rdns.Cache
 	ui      fs.FS
 	log     *slog.Logger
 	started time.Time
@@ -34,7 +36,7 @@ type Server struct {
 
 // New creates the HTTP handler.
 func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.Manager, gdb *geo.DB, ui fs.FS, log *slog.Logger) http.Handler {
-	s := &Server{cfg: cfg, col: col, st: st, auth: am, geo: gdb, ui: ui, log: log, started: time.Now()}
+	s := &Server{cfg: cfg, col: col, st: st, auth: am, geo: gdb, names: rdns.New(), ui: ui, log: log, started: time.Now()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/auth/login", s.login)
@@ -46,6 +48,7 @@ func New(cfg config.Config, col *collector.Collector, st *store.Store, am *auth.
 	mux.HandleFunc("GET /api/exporters", s.exporters)
 	mux.HandleFunc("GET /api/ip/{ip}", s.ip)
 	mux.HandleFunc("GET /api/ip/{ip}/flows", s.ipFlows)
+	mux.HandleFunc("GET /api/mac/{mac}", s.macHistory)
 	mux.Handle("/", spa(ui))
 	return securityHeaders(s.requireSession(mux))
 }
@@ -176,6 +179,19 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		resp.Countries, resp.ASNs = s.shares(vols, 10)
 		resp.AllCountries, _ = s.shares(vols, 250)
 		resp.CountryHosts = s.countryHosts(vols, 6)
+		var hosts []string
+		for _, list := range resp.CountryHosts {
+			for _, h := range list {
+				hosts = append(hosts, h.Addr)
+			}
+		}
+		names := s.geoFor(hosts...)
+		for cc, list := range resp.CountryHosts {
+			for i := range list {
+				list[i].Host = names[list[i].Addr].Host
+			}
+			resp.CountryHosts[cc] = list
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -209,10 +225,18 @@ func (s *Server) ip(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := struct {
 		store.IPReport
-		Self      geo.Info `json:"self"`
-		Geo       GeoMap   `json:"geo"`
-		Countries []Share  `json:"countries"`
-	}{IPReport: rep, Self: s.geo.Lookup(a)}
+		Self      AddrInfo        `json:"self"`
+		Geo       GeoMap          `json:"geo"`
+		Countries []Share         `json:"countries"`
+		Devices   []store.Binding `json:"devices"`
+	}{IPReport: rep}
+	if rep.Flows > 0 {
+		if resp.Devices, err = s.st.IPDevices(r.Context(), a, f); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	resp.Self = s.geoFor(a.String())[a.String()]
 	addrs := make([]string, len(rep.TopPeers))
 	vols := map[netip.Addr]*addrVol{}
 	for i, p := range rep.TopPeers {
@@ -286,5 +310,31 @@ func spa(ui fs.FS) http.Handler {
 			return
 		}
 		files.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) macHistory(w http.ResponseWriter, r *http.Request) {
+	mac, ok := store.ParseMAC(r.PathValue("mac"))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid MAC address"})
+		return
+	}
+	f, ok := s.filterOrFail(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.st.MACHistory(r.Context(), mac, f)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	addrs := make([]string, len(list))
+	for i, b := range list {
+		addrs[i] = b.Addr
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mac":       store.FormatMAC(mac),
+		"addresses": list,
+		"geo":       s.geoFor(addrs...),
 	})
 }

@@ -16,6 +16,8 @@ It is an analyzer and logging machine. It does not block traffic.
 - Filter every statistic on time range, protocol and port (also via the URL, e.g. `/?proto=udp&port=443`)
 - IP lookup: connection map by protocol, destinations, in/out timeline, flow list, CSV export
 - Country and network owner for every public address, from the free DB-IP Lite databases (downloaded monthly into `/var/lib/netflow-server/geoip`; turn off with `geoip: {enabled: false}`)
+- Host names via reverse DNS next to addresses (on a UniFi network this also names local devices)
+- Device history: search a MAC address to see which IP addresses the device used and when
 - Exporters page with live packet, flow and error counters
 - Login page with session cookie, forced password change on first login, lockout after 5 failed attempts
 - English and Dutch UI, dark and light theme, Info dialog with version and channel

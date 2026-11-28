@@ -109,3 +109,13 @@ export function serviceName(proto: number, port: number): string {
 export function protoParam(proto: number): string {
   return proto === 6 ? 'tcp' : proto === 17 ? 'udp' : proto === 1 ? 'icmp' : String(proto)
 }
+
+export function isMAC(s: string): boolean {
+  return /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(s.trim()) || /^[0-9a-f]{12}$/i.test(s.trim())
+}
+
+/** aa:bb:cc:dd:ee:ff in lower case. */
+export function normMAC(s: string): string {
+  const h = s.replace(/[^0-9a-f]/gi, '').toLowerCase()
+  return h.match(/.{2}/g)?.join(':') ?? s
+}

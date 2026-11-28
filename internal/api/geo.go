@@ -4,15 +4,28 @@ import (
 	"net/netip"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/rhisijmuiden/netflow-server/internal/geo"
 )
 
-// GeoMap maps an address (as shown in the UI) to its country and ASN.
-type GeoMap map[string]geo.Info
+// AddrInfo is what the UI shows next to an address.
+type AddrInfo struct {
+	geo.Info
+	// Host is the reverse-DNS name, when there is one.
+	Host string `json:"host,omitempty"`
+}
+
+// GeoMap maps an address (as shown in the UI) to its country, ASN and name.
+type GeoMap map[string]AddrInfo
+
+// nameWait is how long a page load waits for new reverse-DNS answers;
+// slower ones show up on the next refresh.
+const nameWait = 700 * time.Millisecond
 
 func (s *Server) geoFor(addrs ...string) GeoMap {
 	m := GeoMap{}
+	var ips []netip.Addr
 	for _, a := range addrs {
 		if _, ok := m[a]; ok {
 			continue
@@ -21,8 +34,18 @@ func (s *Server) geoFor(addrs ...string) GeoMap {
 		if err != nil {
 			continue
 		}
-		if info := s.geo.Lookup(ip); info != (geo.Info{}) {
-			m[a] = info
+		m[a] = AddrInfo{Info: s.geo.Lookup(ip)}
+		ips = append(ips, ip.Unmap())
+	}
+	for ip, name := range s.names.Names(ips, nameWait) {
+		k := ip.String()
+		v := m[k]
+		v.Host = name
+		m[k] = v
+	}
+	for k, v := range m {
+		if v == (AddrInfo{}) {
+			delete(m, k)
 		}
 	}
 	return m
@@ -40,6 +63,7 @@ type Share struct {
 // HostVol is one busy address inside a country, for the world map.
 type HostVol struct {
 	Addr  string `json:"addr"`
+	Host  string `json:"host,omitempty"`
 	Org   string `json:"org,omitempty"`
 	Bytes uint64 `json:"bytes"`
 }

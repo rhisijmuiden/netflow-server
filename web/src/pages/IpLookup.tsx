@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { EChartsOption } from 'echarts'
 import { api, type IPReport, type Peer } from '../api'
 import { useAsync, useFilter } from '../hooks'
 import {
-  GROUP_COLOR, GROUP_LABEL, bytes, count, countryName, dateTime, duration, flag, isIP, protoName, protoParam, serviceGroup,
+  GROUP_COLOR, GROUP_LABEL, bytes, count, countryName, dateTime, duration, flag, isIP, isMAC, normMAC, protoName, protoParam, serviceGroup,
   serviceLabel, serviceName, type ServiceGroup,
 } from '../format'
 import { FilterBar } from '../components/FilterBar'
@@ -101,6 +101,11 @@ export function IpLookupPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const v = q.trim()
+    if (isMAC(v)) {
+      setInvalid(false)
+      navigate(`/mac/${normMAC(v)}${search}`)
+      return
+    }
     if (!isIP(v)) {
       setInvalid(true)
       return
@@ -138,7 +143,10 @@ export function IpLookupPage() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 font-display text-[26px] font-semibold grow">{t('ip.title')}</h1>
+        <div className="flex flex-col grow min-w-0">
+          <h1 className="m-0 font-display text-[26px] font-semibold">{t('ip.title')}</h1>
+          {ip && r?.self?.host && <span className="text-[13px] text-muted truncate">{ip} · {r.self.host}</span>}
+        </div>
         <form onSubmit={submit} className="flex gap-2 flex-wrap" role="search">
           <label htmlFor="ipq" className="sr-only">{t('ip.placeholder')}</label>
           <input
@@ -162,7 +170,15 @@ export function IpLookupPage() {
             <Tile label={t('ip.received')} value={bytes(r.bytes_in)} />
             <Tile label={t('ip.peers')} value={count(r.peers, i18n.language)} sub={`${count(r.flows, i18n.language)} flows`} />
             <Tile label={t('ip.seen')} value={dateTime(r.first_seen, i18n.language)} sub={dateTime(r.last_seen, i18n.language)} />
-            {(r.mac || r.vlan) && <Tile label={t('ip.device')} value={r.mac ?? '–'} sub={r.vlan ? `VLAN ${r.vlan}` : undefined} />}
+            {(r.mac || r.vlan) && (
+              <div className="card p-4 flex flex-col gap-1">
+                <span className="text-muted text-xs">{t('ip.device')}</span>
+                {r.mac ? <Link to={`/mac/${r.mac}${search}`} className="font-semibold text-base">{r.mac}</Link> : <span className="font-semibold">–</span>}
+                <span className="text-muted text-xs">
+                  {[r.vlan ? `VLAN ${r.vlan}` : '', (r.devices?.length ?? 0) > 1 ? t('ip.devicesCount', { n: r.devices!.length }) : ''].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+            )}
             {r.self && !r.self.private && (r.self.country || r.self.org) && (
               <Tile
                 label={t('ip.location')}
@@ -252,6 +268,29 @@ export function IpLookupPage() {
               </section>
             )}
           </div>
+
+          {(r.devices?.length ?? 0) > 1 && (
+            <section className="card p-4">
+              <h2 className="m-0 mb-1 text-[15px] font-semibold">{t('ip.devicesTitle')}</h2>
+              <p className="m-0 mb-2 text-[13px] text-muted">{t('ip.devicesHint')}</p>
+              <div className="overflow-x-auto">
+                <table className="data min-w-[560px]">
+                  <thead><tr><th>MAC</th><th>{t('mac.firstSeen')}</th><th>{t('mac.lastSeen')}</th><th className="num">{t('table.flows')}</th><th className="num">{t('table.traffic')}</th></tr></thead>
+                  <tbody>
+                    {r.devices!.map((d) => (
+                      <tr key={d.mac}>
+                        <td><Link to={`/mac/${d.mac}${search}`}>{d.mac}</Link></td>
+                        <td>{dateTime(d.first_seen, i18n.language)}</td>
+                        <td>{dateTime(d.last_seen, i18n.language)}</td>
+                        <td className="num">{count(d.flows, i18n.language)}</td>
+                        <td className="num">{bytes(d.bytes)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {timelineOpt && (
             <section className="card p-4">

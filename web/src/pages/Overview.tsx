@@ -195,7 +195,7 @@ export function OverviewPage() {
                     <li key={h.addr} className="flex items-center gap-2 min-h-11 px-2 rounded-lg hover:bg-surface-2">
                       <span className="flex flex-col grow min-w-0">
                         <Link to={`/ip/${h.addr}`} className="truncate">{h.addr}</Link>
-                        {h.org && <span className="text-[11px] text-muted truncate">{h.org}</span>}
+                        {(h.host || h.org) && <span className="text-[11px] text-muted truncate" title={h.org}>{h.host ?? h.org}</span>}
                       </span>
                       <span className="text-[13px] font-semibold">{bytes(h.bytes)}</span>
                     </li>

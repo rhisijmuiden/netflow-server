@@ -2,15 +2,17 @@ export type Range = '1h' | '24h' | '7d' | '30d'
 
 export interface Point { t: string; in: number; out: number }
 export interface Talker { src: string; dst: string; proto: number; port: number; bytes: number; packets: number; flows: number }
+export interface Binding { addr?: string; mac?: string; first_seen: string; last_seen: string; flows: number; bytes: number }
+export interface MacReport { mac: string; addresses: Binding[] | null; geo: Record<string, GeoInfo> }
 export interface Service { proto: number; port: number; bytes: number; packets: number; flows: number; hosts: number }
-export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean }
+export interface GeoInfo { country?: string; asn?: number; org?: string; private?: boolean; host?: string }
 export interface Share { key: string; name?: string; bytes: number; flows: number; hosts: number }
 export interface Overview {
   from: string; to: string; bytes: number; packets: number; flows: number; hosts: number
   bucket_secs: number; series: Point[] | null; top: Talker[] | null
   services: Service[] | null; transports: Service[] | null
   geo: Record<string, GeoInfo>; countries: Share[] | null; asns: Share[] | null
-  all_countries: Share[] | null; country_hosts: Record<string, { addr: string; org?: string; bytes: number }[]> | null
+  all_countries: Share[] | null; country_hosts: Record<string, { addr: string; host?: string; org?: string; bytes: number }[]> | null
   home_country?: string
 }
 export interface Peer {
@@ -22,6 +24,7 @@ export interface IPReport {
   first_seen: string; last_seen: string; mac?: string; vlan?: number
   bucket_secs: number; timeline: Point[] | null; top_peers: Peer[] | null
   services: Service[] | null; self: GeoInfo; geo: Record<string, GeoInfo>; countries: Share[] | null
+  devices: Binding[] | null
 }
 export interface FlowRow {
   start: string; end: string; src: string; dst: string; src_port: number; dst_port: number
@@ -103,5 +106,6 @@ export const api = {
   ip: (ip: string, f: Filter) => get<IPReport>(`/api/ip/${encodeURIComponent(ip)}?${qs(f)}`),
   flows: (ip: string, f: Filter, peer?: string) =>
     get<FlowRow[]>(`/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '200', peer })}`),
+  mac: (mac: string, f: Filter) => get<MacReport>(`/api/mac/${encodeURIComponent(mac)}?${qs(f)}`),
   flowsCsvUrl: (ip: string, f: Filter) => `/api/ip/${encodeURIComponent(ip)}/flows?${qs(f, { limit: '5000', format: 'csv' })}`,
 }

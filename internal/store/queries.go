@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -279,8 +281,7 @@ func (s *Store) IP(ctx context.Context, ip netip.Addr, f Filter) (IPReport, erro
 		return r, err
 	}
 	if mac != 0 {
-		r.MAC = fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x",
-			byte(mac>>40), byte(mac>>32), byte(mac>>24), byte(mac>>16), byte(mac>>8), byte(mac))
+		r.MAC = FormatMAC(mac)
 	}
 	if r.Flows == 0 {
 		r.FirstSeen, r.LastSeen = time.Time{}, time.Time{}
@@ -398,6 +399,83 @@ func (s *Store) TopAddrs(ctx context.Context, f Filter, limit int) ([]AddrVolume
 		}
 		v.Addr = v.Addr.Unmap()
 		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// Binding is one address a device (MAC) used, or one device an address
+// belonged to, with when it was seen.
+type Binding struct {
+	Addr      string    `json:"addr,omitempty"`
+	MAC       string    `json:"mac,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+	Flows     uint64    `json:"flows"`
+	Bytes     uint64    `json:"bytes"`
+}
+
+// FormatMAC prints a MAC stored as UInt64.
+func FormatMAC(m uint64) string {
+	return fmt.Sprintf("%02x:%02x:%02x:%02x:%02x:%02x",
+		byte(m>>40), byte(m>>32), byte(m>>24), byte(m>>16), byte(m>>8), byte(m))
+}
+
+// ParseMAC accepts aa:bb:cc:dd:ee:ff, aa-bb-..., or aabbccddeeff.
+func ParseMAC(s string) (uint64, bool) {
+	s = strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.TrimSpace(s))
+	if len(s) != 12 {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s, 16, 64)
+	return v, err == nil
+}
+
+// MACHistory lists which addresses a device used as source, newest first.
+// The source side is used because the gateway's own MAC shows up as the
+// destination MAC of everything that leaves the network.
+func (s *Store) MACHistory(ctx context.Context, mac uint64, f Filter) ([]Binding, error) {
+	w, args := f.where()
+	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
+		SELECT src_addr, min(received), max(received), count(), sum(bytes * sampling_rate)
+		FROM %s.flows WHERE %s AND src_mac = ?
+		GROUP BY src_addr ORDER BY max(received) DESC LIMIT 200`, s.db, w), append(args, mac)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Binding
+	for rows.Next() {
+		var b Binding
+		var a netip.Addr
+		if err := rows.Scan(&a, &b.FirstSeen, &b.LastSeen, &b.Flows, &b.Bytes); err != nil {
+			return nil, err
+		}
+		b.Addr = show(a)
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// IPDevices lists which devices (MACs) sent traffic from ip, newest first.
+func (s *Store) IPDevices(ctx context.Context, ip netip.Addr, f Filter) ([]Binding, error) {
+	w, args := f.where()
+	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
+		SELECT src_mac, min(received), max(received), count(), sum(bytes * sampling_rate)
+		FROM %s.flows WHERE %s AND src_addr = ? AND src_mac != 0
+		GROUP BY src_mac ORDER BY max(received) DESC LIMIT 50`, s.db, w), append(args, v6(ip))...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Binding
+	for rows.Next() {
+		var b Binding
+		var m uint64
+		if err := rows.Scan(&m, &b.FirstSeen, &b.LastSeen, &b.Flows, &b.Bytes); err != nil {
+			return nil, err
+		}
+		b.MAC = FormatMAC(m)
+		out = append(out, b)
 	}
 	return out, rows.Err()
 }

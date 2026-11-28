@@ -21,3 +21,15 @@ func TestFilterWhere(t *testing.T) {
 		t.Fatal("window")
 	}
 }
+
+func TestMAC(t *testing.T) {
+	for _, in := range []string{"60:a4:4c:54:b8:41", "60-A4-4C-54-B8-41", "60a44c54b841"} {
+		m, ok := ParseMAC(in)
+		if !ok || FormatMAC(m) != "60:a4:4c:54:b8:41" {
+			t.Fatalf("%s -> %x %v", in, m, ok)
+		}
+	}
+	if _, ok := ParseMAC("60:a4:4c"); ok {
+		t.Fatal("short MAC accepted")
+	}
+}

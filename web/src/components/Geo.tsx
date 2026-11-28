@@ -6,12 +6,18 @@ import { countryName, flag } from '../format'
 export function GeoTag({ info, withOrg = true }: { info?: GeoInfo; withOrg?: boolean }) {
   const { t, i18n } = useTranslation()
   if (!info) return null
-  if (info.private) return <span className="text-[11px] text-muted">{t('geo.local')}</span>
+  if (info.private) {
+    return <span className="text-[11px] text-muted truncate max-w-[240px]" title={info.host}>{info.host ?? t('geo.local')}</span>
+  }
   const name = info.country ? countryName(info.country, i18n.language) : ''
+  const text = info.host ?? (withOrg ? info.org : undefined)
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted min-w-0" title={[name, info.asn ? `AS${info.asn} ${info.org ?? ''}` : ''].filter(Boolean).join(' · ')}>
+    <span
+      className="inline-flex items-center gap-1.5 text-[11px] text-muted min-w-0"
+      title={[info.host, name, info.asn ? `AS${info.asn} ${info.org ?? ''}` : ''].filter(Boolean).join(' · ')}
+    >
       {info.country && <span aria-label={name} role="img" className="text-[13px] leading-none">{flag(info.country)}</span>}
-      {withOrg && info.org && <span className="truncate max-w-[180px]">{info.org}</span>}
+      {text && <span className="truncate max-w-[240px]">{text}</span>}
     </span>
   )
 }

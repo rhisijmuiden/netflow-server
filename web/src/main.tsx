@@ -8,6 +8,7 @@ import { Layout } from './components/Layout'
 import { OverviewPage } from './pages/Overview'
 import { IpLookupPage } from './pages/IpLookup'
 import { ExportersPage } from './pages/Exporters'
+import { MacHistoryPage } from './pages/MacHistory'
 import { ComingSoonPage } from './pages/ComingSoon'
 
 const router = createBrowserRouter([
@@ -18,6 +19,7 @@ const router = createBrowserRouter([
       { index: true, element: <OverviewPage /> },
       { path: 'ip', element: <IpLookupPage /> },
       { path: 'ip/:ip', element: <IpLookupPage /> },
+      { path: 'mac/:mac', element: <MacHistoryPage /> },
       { path: 'exporters', element: <ExportersPage /> },
       { path: 'users', element: <ComingSoonPage feature="nav.users" /> },
       { path: 'mail', element: <ComingSoonPage feature="nav.mail" /> },
