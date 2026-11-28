@@ -118,6 +118,13 @@ function Row({ a, geo, onAck, busy }: { a: Alert; geo: Record<string, GeoInfo>; 
           {typeof d.org === 'string' && d.org && <Fact label={t('alerts.network')}>{d.asn ? `AS${d.asn} ` : ''}{d.org}</Fact>}
           {typeof d.median === 'number' && <Fact label={t('alerts.usual')}>{bytes(d.median)}</Fact>}
           <Fact label={t('alerts.what')}>{t(`alerts.about.${a.kind}`)}</Fact>
+          {a.src && (
+            <Fact label={t('tl.title')}>
+              <Link to={`/timeline/${a.src}?${new URLSearchParams({ from: new Date(new Date(a.ts).getTime() - 6 * 3600e3).toISOString(), to: new Date(new Date(a.ts).getTime() + 3600e3).toISOString() })}`}>
+                {t('tl.openFor', { ip: a.src })}
+              </Link>
+            </Fact>
+          )}
         </div>
       )}
     </li>

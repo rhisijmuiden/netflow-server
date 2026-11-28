@@ -155,6 +155,7 @@ export function IpLookupPage() {
           />
           <button type="submit" className="btn btn-primary">{t('ip.search')}</button>
         </form>
+        {ip && <Link className="btn inline-flex items-center no-underline text-fg" to={`/timeline/${ip}`}>{t('tl.open')}</Link>}
         {ip && <a className="btn inline-flex items-center no-underline text-fg" href={api.flowsCsvUrl(ip, filter)}>{t('ip.exportCsv')}</a>}
       </div>
       {ip && <FilterBar filter={filter} onChange={setFilter} />}

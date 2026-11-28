@@ -72,6 +72,7 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/ip/{ip}", s.ip)
 	mux.HandleFunc("GET /api/ip/{ip}/flows", s.ipFlows)
 	mux.HandleFunc("GET /api/mac/{mac}", s.macHistory)
+	mux.HandleFunc("GET /api/timeline/{ip}", s.timeline)
 	mux.HandleFunc("GET /api/alerts", s.alerts)
 	mux.HandleFunc("GET /api/alerts/counts", s.alertCounts)
 	mux.HandleFunc("POST /api/alerts/ack", s.ackAlerts)
