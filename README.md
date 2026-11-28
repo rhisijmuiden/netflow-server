@@ -29,7 +29,7 @@ It is an analyzer and logging machine. It does not block traffic.
 - Login page with session cookie, forced password change on first login, lockout after 5 failed attempts
 - English and Dutch UI, dark and light theme, Info dialog with version and channel
 
-Planned (see the roadmap): users and roles,  full and
+Planned (see the roadmap): users and roles, full and
 incremental backups to FTP/FTPS/SCP with restore, update from the UI with a
 production and a test channel.
 
