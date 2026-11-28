@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +26,10 @@ type Store struct {
 	log     *slog.Logger
 	written atomic.Uint64
 	failed  atomic.Uint64
+
+	retMu   sync.Mutex
+	ret     Retention
+	retPath string
 }
 
 // Open connects to ClickHouse and creates the schema when needed.
@@ -46,7 +51,11 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*Store, err
 		return nil, fmt.Errorf("clickhouse ping %s: %w", cfg.ClickHouse.Addr, err)
 	}
 	s := &Store{conn: conn, db: cfg.ClickHouse.Database, log: log}
-	if err := s.migrate(ctx, cfg.ClickHouse.RetentionDays); err != nil {
+	s.ret, s.retPath = loadRetention(cfg.StateDir, cfg.ClickHouse.RetentionDays)
+	if err := s.migrate(ctx, s.ret.FlowsDays); err != nil {
+		return nil, err
+	}
+	if err := s.applyRetention(ctx, s.ret); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -115,7 +124,10 @@ func (s *Store) migrate(ctx context.Context, retentionDays int) error {
 	if err := s.migrateAlerts(ctx); err != nil {
 		return err
 	}
-	return s.migrateAudit(ctx)
+	if err := s.migrateAudit(ctx); err != nil {
+		return err
+	}
+	return s.migrateHourly(ctx)
 }
 
 func v6(a netip.Addr) netip.Addr {

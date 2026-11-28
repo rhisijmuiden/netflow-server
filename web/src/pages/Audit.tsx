@@ -5,7 +5,7 @@ import { useAsync } from '../hooks'
 import { dateTime } from '../format'
 
 const ACTIONS = ['login', 'login_failed', 'logout', 'password_changed', 'alerts_handled', 'alerts_reopened',
-  'notify_saved', 'notify_test', 'unifi_saved', 'unifi_test', 'flows_exported']
+  'notify_saved', 'notify_test', 'unifi_saved', 'unifi_test', 'flows_exported', 'retention_saved']
 const RANGES = ['24h', '7d', '30d', '90d']
 
 /** Who did what in the web UI, and when. */

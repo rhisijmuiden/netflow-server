@@ -31,7 +31,7 @@ func (s *Server) audit(r *http.Request, user, action, target, detail string, ok 
 
 var auditActions = map[string]bool{"login": true, "login_failed": true, "logout": true, "password_changed": true,
 	"alerts_handled": true, "alerts_reopened": true, "notify_saved": true, "notify_test": true,
-	"unifi_saved": true, "unifi_test": true, "flows_exported": true}
+	"unifi_saved": true, "unifi_test": true, "flows_exported": true, "retention_saved": true}
 
 func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

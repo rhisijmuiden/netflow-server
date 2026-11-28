@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type UnifiSettings } from '../api'
-import { dateTime } from '../format'
+import { api, type Retention, type RetentionInfo, type UnifiSettings } from '../api'
+import { bytes, count, dateTime } from '../format'
 import { Field, Toggle } from '../components/Form'
 import { PasswordInput } from '../components/PasswordInput'
 
@@ -95,6 +95,94 @@ export function SettingsPage() {
           <button type="submit" className="btn btn-primary min-w-[160px]" disabled={!!busy}>{busy === 'save' ? t('auth.saving') : t('mail.save')}</button>
         </div>
       </form>
+      <RetentionSection />
     </>
+  )
+}
+
+const FIELDS: [keyof Retention, string, number, number][] = [
+  ['flows_days', 'ret.flows', 1, 730],
+  ['hourly_days', 'ret.hourly', 1, 1830],
+  ['minute_days', 'ret.minute', 1, 1830],
+  ['alerts_days', 'ret.alerts', 7, 1830],
+  ['audit_days', 'ret.audit', 30, 3650],
+]
+
+/** How long data is kept, with the size of every table. */
+function RetentionSection() {
+  const { t, i18n } = useTranslation()
+  const lng = i18n.language
+  const [info, setInfo] = useState<RetentionInfo | null>(null)
+  const [r, setR] = useState<Retention | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const load = (v: RetentionInfo) => {
+    setInfo(v)
+    setR(v.retention)
+  }
+  useEffect(() => {
+    api.retention().then(load).catch((e: Error) => setMsg({ ok: false, text: e.message }))
+  }, [])
+  const save = async () => {
+    if (!r) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      load(await api.saveRetention(r))
+      setMsg({ ok: true, text: t('ret.saved') })
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const usage = (table: string) => info?.tables.find((x) => x.table === table)
+  const tableFor: Record<string, string> = { flows_days: 'flows', hourly_days: 'traffic_1h', minute_days: 'traffic_1m', alerts_days: 'alerts', audit_days: 'audit' }
+  const used = info?.tables.reduce((a, x) => a + x.bytes, 0) ?? 0
+
+  return (
+    <form className="card p-5 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save() }} noValidate>
+      <h2 className="m-0 text-[15px] font-semibold">{t('ret.title')}</h2>
+      <p className="m-0 text-[13px] text-muted">{t('ret.hint')}</p>
+      {info && (
+        <p className="m-0 text-[13px] text-soft">
+          {t('ret.disk', { used: bytes(used), free: bytes(info.disk.free), total: bytes(info.disk.total) })}
+        </p>
+      )}
+      {r && (
+        <div className="overflow-x-auto">
+          <table className="data min-w-[640px]">
+            <thead>
+              <tr><th>{t('ret.kind')}</th><th>{t('ret.keep')}</th><th className="num">{t('ret.rows')}</th><th className="num">{t('ret.size')}</th><th>{t('ret.oldest')}</th></tr>
+            </thead>
+            <tbody>
+              {FIELDS.map(([k, label, min, max]) => {
+                const u = usage(tableFor[k])
+                return (
+                  <tr key={k}>
+                    <td><span className="flex flex-col"><span>{t(label)}</span><span className="text-[11px] text-muted">{t(`${label}Hint`)}</span></span></td>
+                    <td>
+                      <span className="inline-flex items-center gap-2">
+                        <input className="input !w-[96px] !min-h-9" inputMode="numeric" aria-label={t(label)} value={r[k] || ''}
+                          aria-invalid={r[k] < min || r[k] > max}
+                          onChange={(e) => setR({ ...r, [k]: Number(e.target.value.replace(/\D/g, '')) })} />
+                        <span className="text-[13px] text-soft">{t('ret.days')}</span>
+                      </span>
+                    </td>
+                    <td className="num">{u ? count(u.rows, lng) : '–'}</td>
+                    <td className="num">{u ? bytes(u.bytes) : '–'}</td>
+                    <td>{u ? dateTime(u.oldest, lng) : '–'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {msg && <div className={`alert ${msg.ok ? 'alert-ok' : ''}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</div>}
+      <div>
+        <button type="submit" className="btn btn-primary min-w-[160px]" disabled={busy || !r}>{busy ? t('auth.saving') : t('mail.save')}</button>
+      </div>
+    </form>
   )
 }

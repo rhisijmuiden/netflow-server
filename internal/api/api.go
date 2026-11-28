@@ -75,6 +75,8 @@ func New(cfg config.Config, d Deps, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/mac/{mac}", s.macHistory)
 	mux.HandleFunc("GET /api/timeline/{ip}", s.timeline)
 	mux.HandleFunc("GET /api/audit", s.auditLog)
+	mux.HandleFunc("GET /api/settings/retention", s.retention)
+	mux.HandleFunc("PUT /api/settings/retention", s.saveRetention)
 	mux.HandleFunc("GET /api/alerts", s.alerts)
 	mux.HandleFunc("GET /api/alerts/counts", s.alertCounts)
 	mux.HandleFunc("POST /api/alerts/ack", s.ackAlerts)
@@ -135,7 +137,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		"flows_written":  written,
 		"flows_failed":   failed,
 		"flows_dropped":  s.col.Dropped(),
-		"retention_days": s.cfg.ClickHouse.RetentionDays,
+		"retention_days": s.st.Retention().FlowsDays,
 		"geoip_ready":    s.geo.Ready(),
 		"intel_feeds":    len(s.intel.Statuses()),
 	})

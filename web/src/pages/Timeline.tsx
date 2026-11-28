@@ -220,7 +220,7 @@ function Contact({ c, geo, lng, t }: { c: Contact; ip: string; geo?: GeoInfo; ln
   return (
     <span className="flex flex-col min-w-0">
       <span className="flex flex-wrap items-center gap-x-2 min-w-0">
-        <span className="text-soft">{c.initiated ? t('tl.to_') : t('tl.from_')}</span>
+        <span className="text-soft">{c.hourly ? t('tl.with_') : c.initiated ? t('tl.to_') : t('tl.from_')}</span>
         <Link to={`/ip/${c.peer}`} className="font-mono text-[13px]">{c.peer}</Link>
         <GeoTag info={geo} />
         <span className="text-[12px] rounded-md px-1.5 py-0.5 bg-surface-2 text-soft">{serviceName(c.proto, c.port)}</span>
