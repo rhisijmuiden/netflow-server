@@ -37,13 +37,15 @@ Open `http://<server-ip>:8080` and sign in as `admin`.
 
 ## Configure the UniFi gateway
 
-In UniFi Network go to **Settings → Traffic Logging (or Insights) → NetFlow** and set:
+In UniFi Network (9.1 or newer) go to **Settings → CyberSecure → Traffic Logging → NetFlow** and set:
 
 | Setting   | Value                     |
 |-----------|---------------------------|
 | Server IP | the IP of this server     |
 | Port      | 2055                      |
 | Version   | IPFIX (v10)               |
+| Sampling  | Off                       |
+| Flow logging | All traffic            |
 
 Flows show up within a minute on the **Exporters** page.
 
